@@ -166,6 +166,7 @@ h2{font-size:26px;color:#ffd890;margin-bottom:6px;letter-spacing:2px}
       <button class="btn" id="b-continue">Continue</button>
       <button class="btn" id="b-new">New Game</button>
       <button class="btn" id="b-gallery">Art Gallery</button>
+      <button class="btn" id="b-exit" style="display:none">Exit</button>
       <div class="note" id="gallery-lock-note" hidden>Locked until a hero retires.</div>
       <div class="note" id="title-help"></div>
       <div class="note" id="title-storage"></div>
@@ -296,7 +297,7 @@ const SAVE_KEY = "ashenDepths64.save.v1";
 const SAVE_KEY_V2 = "ashenDepths64.save.v2";
 const SAVE_KEY_V3 = "ashenDepths64.save.v3";
 const SAVE_KEY_V1_BAK = "ashenDepths64.save.v1.bak";
-const GAME_VERSION = "1.7";
+const GAME_VERSION = "1.8";
 // WASD_STRAFE is flipped by 64/build.py: false for web/Android (A/D turn, Q/E strafe),
 // true for Windows (--layout windows: A/D strafe, Q/E turn, version 3.3).
 const WASD_STRAFE = false;
@@ -1212,11 +1213,224 @@ function dungeonDef(id) { return BOSS_DUNGEONS.find(d => d.id === id); }
 function isBossBeaten(id) { return world.bossesBeaten.indexOf(id) >= 0; }
 function dungeonUnlocked(d) { return !d.unlock || isBossBeaten(d.unlock); }
 function isWalkTile(t) { return t === T_FLOOR || t === T_PATH || t === T_STAIRS || t === T_STAIRS_UP; }
-function packExplored(g) { if (!g) return null; return g.map(row => row.map(v => v ? "1" : "0").join("")); }
+function bytesToB64(u8) {
+  let s = "";
+  for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+  return btoa(s);
+}
+function b64ToBytes(s) {
+  const bin = atob(s);
+  const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return u8;
+}
+function packBitGrid(g) {
+  if (!g) return null;
+  const u8 = new Uint8Array(Math.ceil(MW * MH / 8));
+  let i = 0;
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++, i++) if (g[y] && g[y][x]) u8[i >> 3] |= 1 << (i & 7);
+  return "b1:" + bytesToB64(u8);
+}
+function unpackBitGrid(s) {
+  const g = grid(false);
+  if (!s || typeof s !== "string") return g;
+  const raw = s.indexOf("b1:") === 0 ? s.slice(3) : s;
+  let u8;
+  try { u8 = b64ToBytes(raw); } catch (e) { return g; }
+  let i = 0;
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++, i++) {
+    const bi = i >> 3;
+    if (bi < u8.length && (u8[bi] & (1 << (i & 7)))) g[y][x] = true;
+  }
+  return g;
+}
+function packNibbleGrid(g) {
+  if (!g) return null;
+  const u8 = new Uint8Array(Math.ceil(MW * MH / 2));
+  let i = 0;
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++, i++) {
+    const v = (g[y] && g[y][x]) ? (g[y][x] & 15) : 0;
+    if (i & 1) u8[i >> 1] |= v << 4;
+    else u8[i >> 1] = v;
+  }
+  return "n4:" + bytesToB64(u8);
+}
+function unpackNibbleGrid(s, fallback) {
+  const g = grid(fallback || 0);
+  if (!s || typeof s !== "string") return g;
+  const raw = s.indexOf("n4:") === 0 ? s.slice(3) : s;
+  let u8;
+  try { u8 = b64ToBytes(raw); } catch (e) { return g; }
+  let i = 0;
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++, i++) {
+    const b = u8[i >> 1] || 0;
+    g[y][x] = (i & 1) ? (b >> 4) : (b & 15);
+  }
+  return g;
+}
+function packHeightGrid(g) {
+  if (!g) return null;
+  const u8 = new Uint8Array(MW * MH);
+  let i = 0;
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++, i++) {
+    const h = (g[y] && g[y][x] != null) ? g[y][x] : 2;
+    u8[i] = Math.max(0, Math.min(255, Math.round(h * 10)));
+  }
+  return "h1:" + bytesToB64(u8);
+}
+function unpackHeightGrid(s) {
+  const g = grid(2);
+  if (!s || typeof s !== "string") return g;
+  const raw = s.indexOf("h1:") === 0 ? s.slice(3) : s;
+  let u8;
+  try { u8 = b64ToBytes(raw); } catch (e) { return g; }
+  let i = 0;
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++, i++) g[y][x] = ((u8[i] != null) ? u8[i] : 20) / 10;
+  return g;
+}
+function packExplored(g) { return packBitGrid(g); }
 function unpackExplored(rows) {
-  const g = grid(false); if (!rows) return g;
+  if (!rows) return grid(false);
+  if (typeof rows === "string") return unpackBitGrid(rows);
+  const g = grid(false);
   for (let y = 0; y < Math.min(MH, rows.length); y++) { const s = rows[y] || ""; for (let x = 0; x < Math.min(MW, s.length); x++) if (s[x] === "1") g[y][x] = true; }
   return g;
+}
+function plainSave(o) {
+  if (o == null || typeof o !== "object") return o;
+  if (Array.isArray(o)) return o.map(plainSave);
+  const out = {};
+  for (const k of Object.keys(o)) {
+    const v = o[k];
+    if (v == null) { out[k] = v; continue; }
+    const typ = typeof v;
+    if (typ === "function") continue;
+    if (typ === "object" && (v.isMesh || v.isObject3D || v.isMaterial || v.uuid && v.matrixWorld)) continue;
+    if (k === "mesh" || k === "aura" || k === "glow" || k === "flame" || k === "def") continue;
+    out[k] = (typ === "object") ? plainSave(v) : v;
+  }
+  return out;
+}
+function snapshotDungeonFloor() {
+  if (worldZone !== "dungeon" || !tiles) return null;
+  const snap = {
+    tiles: packNibbleGrid(tiles),
+    zone: packNibbleGrid(zone),
+    ceil: packHeightGrid(ceil),
+    explored: packExplored(explored),
+    start: startPos ? { x: startPos.x, y: startPos.y } : null,
+    stairs: stairs ? { x: stairs.x, y: stairs.y } : null,
+    stairsUp: stairsUp ? { x: stairsUp.x, y: stairsUp.y } : null,
+    genKind: genKind || null,
+    themeIdx: dungeonRun && dungeonRun.themeIdx,
+    theme: theme ? { name: theme.name, floorTex: theme.floorTex || null, walls: theme.walls || null, fog: theme.fog, amb: theme.amb, torch: theme.torch, tint: theme.tint, outdoor: !!theme.outdoor } : null,
+    stairsLocked: !!stairsLocked,
+    rooms: (rooms || []).map(r => ({ x: r.x, y: r.y, w: r.w, h: r.h, c: r.c, z: r.z, boss: !!r.boss })),
+    torches: (torches || []).map(t => ({ x: t.x, y: t.y, d: t.d })),
+    chests: (chests || []).map(c => ({ x: c.x, y: c.y, locked: !!c.locked })),
+    items: (floorItems || []).map(f => ({ x: f.x, y: f.y, item: plainSave(f.item) || null, gold: f.gold || 0 })),
+    monsters: (monsters || []).filter(m => m && m.alive).map(m => plainSave({
+      type: m.type, id: m.id, x: m.x, y: m.y, hp: m.hp, maxHp: m.maxHp, atk: m.atk, def: m.def,
+      xp: m.xp, gold: m.gold, name: m.name, title: m.title, intro: m.intro, color: m.color,
+      spr: m.spr, scale: m.scale, elite: !!m.elite, isBoss: !!m.isBoss, storyBoss: !!m.storyBoss,
+      pattern: m.pattern, weapon: m.weapon, ai: m.ai, seen: !!m.seen, inflict: m.inflict,
+      inflictChance: m.inflictChance, burn: m.burn || 0, slow: m.slow || 0, freeze: m.freeze || 0,
+      fly: !!m.fly, cd: m.cd || 0
+    })),
+    portals: (portals || []).map(p => ({ x: p.x, y: p.y, kind: p.kind, id: p.id || null, hint: p.hint || null })),
+    props: (props || []).map(p => ({ x: p.x, y: p.y, role: p.role, block: !!p.block, w: p.w, h: p.h, decal: !!p.decal })),
+    exit: exitPortal ? { x: exitPortal.x, y: exitPortal.y } : null
+  };
+  if (typeof captureFloorExtras === "function") {
+    try { const ex = captureFloorExtras(); if (ex) Object.assign(snap, ex); } catch (e) { }
+  }
+  return snap;
+}
+function restoreDungeonFloor(snap) {
+  if (!snap || !snap.tiles) return false;
+  clearSprites(); monsters = []; floorItems = []; chests = []; projectiles = []; floats = []; particles = []; currentBoss = null; portals = []; props = []; exitPortal = null; sealMesh = null; stairsLocked = false; torches = [];
+  tiles = unpackNibbleGrid(snap.tiles, T_WALL);
+  zone = unpackNibbleGrid(snap.zone, 0);
+  ceil = unpackHeightGrid(snap.ceil);
+  explored = unpackExplored(snap.explored);
+  startPos = snap.start ? { x: snap.start.x, y: snap.start.y } : { x: 2, y: 2 };
+  stairs = snap.stairs ? { x: snap.stairs.x, y: snap.stairs.y } : null;
+  stairsUp = snap.stairsUp ? { x: snap.stairsUp.x, y: snap.stairsUp.y } : null;
+  genKind = snap.genKind || genKind;
+  rooms = (snap.rooms || []).map(r => Object.assign({}, r));
+  if (snap.theme) {
+    const base = (THEMES[(snap.themeIdx != null ? snap.themeIdx : (dungeonRun && dungeonRun.themeIdx)) || 0]) || THEMES[0];
+    theme = Object.assign({}, base, snap.theme);
+    if (dungeonRun && snap.theme.floorTex) dungeonRun._tex = { floorTex: snap.theme.floorTex, walls: snap.theme.walls, music: dungeonRun._tex && dungeonRun._tex.music };
+  }
+  torches = (snap.torches || []).map(t => ({ x: t.x, y: t.y, d: t.d }));
+  buildLevel(theme);
+  for (const t of torches) {
+    t.flame = makeSprite("glow", 0.55, 0.55, { add: true, center: true });
+    t.flame.material.uniforms.uColor.value.set(theme.torch[0], theme.torch[1] * 0.9, theme.torch[2] * 0.7);
+  }
+  stairsGlow = null;
+  if (stairs) { stairsGlow = makeSprite("glow", 1.2, 1.2, { add: true, center: true }); stairsGlow.material.uniforms.uColor.value.set(0.5, 0.35, 1.0); stairsGlow.material.uniforms.uOpacity.value = 0.5; }
+  if (stairsUp) { const up = makeSprite("glow", 1.1, 1.1, { add: true, center: true }); up.material.uniforms.uColor.value.set(0.4, 0.85, 0.55); up.material.uniforms.uOpacity.value = 0.5; stairsUp.glow = up; }
+  for (const c of (snap.chests || [])) addChest(c.x, c.y, !!c.locked);
+  for (const f of (snap.items || [])) dropItem(f.x, f.y, f.item || null, f.gold || 0);
+  for (const p of (snap.portals || [])) addPortal(p.x, p.y, p.kind, { id: p.id, hint: p.hint });
+  if (snap.exit) {
+    const ex = portals.find(p => p.x === snap.exit.x && p.y === snap.exit.y) || addPortal(snap.exit.x, snap.exit.y, "exit", {});
+    exitPortal = ex;
+  }
+  for (const pr of (snap.props || [])) addProp(pr.x, pr.y, pr.role, { block: pr.block, w: pr.w, h: pr.h, decal: pr.decal });
+  for (const rec of (snap.monsters || [])) {
+    if (rec.isBoss) {
+      const b = Object.assign({}, rec, { rx: rec.x, ry: rec.y, alive: true, flash: 0, bob: 0, teleCd: rec.teleCd || 0 });
+      b.mesh = makeSprite(b.spr || (b.storyBoss ? "boss_morgana" : "miniboss_bone_knight"), null, b.scale || 1.4, {});
+      if (b.isBoss) {
+        b.aura = makeSprite("glow", b.storyBoss ? 2.4 : 2.0, b.storyBoss ? 2.4 : 2.0, { add: true, center: true });
+        const col = new THREE.Color(b.color || "#ff9a50");
+        b.aura.material.uniforms.uColor.value.set(col.r, col.g, col.b);
+        b.aura.material.uniforms.uOpacity.value = 0.35;
+        bossLightCol = [col.r, col.g, col.b];
+      }
+      monsters.push(b); currentBoss = b;
+    } else {
+      const m = Object.assign({ rx: rec.x, ry: rec.y, alive: true, flash: 0, bob: 0, windup: 0, cd: rec.cd || 0, isBoss: false }, rec);
+      m.mesh = makeSprite(m.spr || "monster_goblin", null, m.scale || 1, {});
+      if (m.elite) {
+        m.aura = makeSprite("glow", 1.35, 1.35, { add: true, center: true });
+        m.aura.material.uniforms.uColor.value.set(0.9, 0.2, 0.5);
+        m.aura.material.uniforms.uOpacity.value = 0.3;
+      }
+      monsters.push(m);
+    }
+  }
+  stairsLocked = !!snap.stairsLocked && !!currentBoss && !!stairs;
+  sealMesh = null;
+  if (stairsLocked) { sealMesh = makeSprite("seal", 1.0, 1.0, { add: true, center: true }); sealMesh.material.uniforms.uColor.value.set(1, 0.35, 0.25); sealMesh.material.uniforms.uOpacity.value = 0.9; sealMesh.userData.billboard = false; sealMesh.rotation.x = -Math.PI / 2; }
+  if (typeof applyFloorExtras === "function") {
+    try { applyFloorExtras(snap); } catch (e) { }
+  }
+  if (player) {
+    if (startPos) { player.x = startPos.x; player.y = startPos.y; }
+    snapCam();
+  }
+  return true;
+}
+function floorSignature() {
+  if (worldZone !== "dungeon" || !tiles) return null;
+  let t = 0, e = 0, n = 0;
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+    t = (t * 33 + (tiles[y][x] || 0) * (x + 3) + y) | 0;
+    if (explored && explored[y][x]) { e++; n = (n * 17 + x * 40 + y) | 0; }
+  }
+  return {
+    tiles: t, fog: e, fogHash: n,
+    stairs: stairs ? stairs.x + "," + stairs.y : null,
+    stairsUp: stairsUp ? stairsUp.x + "," + stairsUp.y : null,
+    chests: (chests || []).map(c => c.x + "," + c.y + (c.locked ? "L" : "")).sort().join(";"),
+    items: (floorItems || []).length,
+    monsters: (monsters || []).filter(m => m.alive).length,
+    genKind: genKind || null
+  };
 }
 function stashExplored() {
   if (worldZone === "town") townExplored = explored;
@@ -1226,7 +1440,7 @@ function resetWorld() { world = { bossesBeaten: [] , caves: [] }; townExplored =
 function locationCaption() {
   if (worldZone === "town") return "Dawnhollow";
   if (worldZone === "overworld") return "The Ashen Road";
-  if (dungeonRun) return dungeonRun.name + " — Floor " + floorNum + " of " + dungeonRun.floors;
+  if (dungeonRun) return dungeonRun.name + " — Floor " + floorNum + (dungeonRun.floors > 0 ? (" of " + dungeonRun.floors) : "");
   return "Dungeon";
 }
 
@@ -1505,7 +1719,7 @@ function enterOverworld(opts) {
   closeMap(true);
   worldZone = "overworld"; dungeonRun = null; floorNum = 1;
   clearSprites(); monsters = []; floorItems = []; chests = []; projectiles = []; floats = []; particles = []; currentBoss = null; sealMesh = null; stairsLocked = false; torches = [];
-  theme = THEME_OVERWORLD;
+  theme = (typeof postStoryUnlocked === "function" && postStoryUnlocked() && typeof THEME_ASHFALL !== "undefined") ? THEME_ASHFALL : THEME_OVERWORLD;
   buildOverworldMap({ at: opts.at, facing: opts.facing, rerollCaves: !!opts.rerollCaves });
   if (typeof onEnterOverworldV43 === "function") onEnterOverworldV43(opts);
   explored = owExplored || grid(false);
@@ -1515,7 +1729,10 @@ function enterOverworld(opts) {
   snapCam(); markExplored();
   clearAnim();
   if (opts.wander !== false) spawnWorldWanderers();
-  if (opts.banner !== false) banner = { text: "THE ASHEN ROAD", sub: opts.sub || "Five dungeons wait along the road. Wild caves open and close with the dust.", t: 0, color: "#ffc090", life: 2200 };
+  if (opts.banner !== false) {
+    if (typeof postStoryUnlocked === "function" && postStoryUnlocked()) banner = { text: "ASHFALL", sub: opts.sub || "The ash thins. A brighter road, and one last door, wait ahead.", t: 0, color: "#f0d080", life: 2200 };
+    else banner = { text: "THE ASHEN ROAD", sub: opts.sub || "Five dungeons wait along the road. Wild caves open and close with the dust.", t: 0, color: "#ffc090", life: 2200 };
+  }
 }
 
 function enterDungeon(spec, opts) {
@@ -1528,7 +1745,7 @@ function enterDungeon(spec, opts) {
   player.bestFloor = Math.max(player.bestFloor || 1, depth());
   generateFloor();
   fadeIn = 1;
-  banner = { text: dungeonRun.name.toUpperCase(), sub: "Floor " + floorNum + " of " + dungeonRun.floors, t: 0, color: "#ffc070", life: 2000 };
+  banner = { text: dungeonRun.name.toUpperCase(), sub: "Floor " + floorNum + (dungeonRun.floors > 0 ? (" of " + dungeonRun.floors) : ""), t: 0, color: "#ffc070", life: 2000 };
   msg("You enter " + dungeonRun.name + ".", "#d0c8ff");
   clearAnim();
   if (saveGame()) msg("Progress saved.", "#8a9a8a");
@@ -1719,7 +1936,7 @@ function placePillars() {
   }
 }
 function generateLayout(floor) {
-  const isBoss = (worldZone === "dungeon" && dungeonRun) ? (floorNum === dungeonRun.floors) : (floor % 3 === 0);
+  const isBoss = (typeof isRunBossFloor === "function") ? isRunBossFloor(floorNum) : ((worldZone === "dungeon" && dungeonRun) ? (dungeonRun.floors > 0 && floorNum === dungeonRun.floors) : (floor % 3 === 0));
   const baseIdx = (worldZone === "dungeon" && dungeonRun && dungeonRun.themeIdx != null) ? dungeonRun.themeIdx % THEMES.length : Math.floor((Math.max(1, depth()) - 1) / 3) % THEMES.length;
   const theme = Object.assign({}, THEMES[baseIdx]);
   if (worldZone === "dungeon" && dungeonRun && dungeonRun.kind === "boss") {
@@ -2215,12 +2432,13 @@ function unequip(slot) {
 /* ---- save / load ---- */
 let saveNotice = "";
 function serialize(floorForSave) {
-  const run = dungeonRun ? { kind: dungeonRun.kind, id: dungeonRun.id, name: dungeonRun.name, floors: dungeonRun.floors, baseTier: dungeonRun.baseTier, bossId: dungeonRun.bossId || null, themeIdx: dungeonRun.themeIdx, returnAt: dungeonRun.returnAt, returnFacing: dungeonRun.returnFacing } : null;
+  const run = dungeonRun ? { kind: dungeonRun.kind, id: dungeonRun.id, name: dungeonRun.name, floors: dungeonRun.floors, baseTier: dungeonRun.baseTier, bossId: dungeonRun.bossId || null, themeIdx: dungeonRun.themeIdx, returnAt: dungeonRun.returnAt, returnFacing: dungeonRun.returnFacing, biome: dungeonRun.biome || null } : null;
   const payload = { v: 3, t: Date.now(), zone: worldZone, floor: worldZone === "dungeon" ? floorNum : (floorForSave || 1), dungeon: run,
-    world: { bossesBeaten: world.bossesBeaten.slice(), caves: (world.caves || []).map(c => ({ id: c.id, name: c.name, x: c.x, y: c.y, floors: c.floors, baseTier: c.baseTier, noted: !!c.noted, visited: !!c.visited })), townExplored: packExplored(worldZone === "town" ? explored : townExplored), owExplored: packExplored(worldZone === "overworld" ? explored : owExplored) },
+    world: { bossesBeaten: world.bossesBeaten.slice(), caves: (world.caves || []).map(c => ({ id: c.id, name: c.name, x: c.x, y: c.y, floors: c.floors, baseTier: c.baseTier, noted: !!c.noted, visited: !!c.visited, biome: c.biome || "standard" })), townExplored: packExplored(worldZone === "town" ? explored : townExplored), owExplored: packExplored(worldZone === "overworld" ? explored : owExplored), bestDescentFloor: world.bestDescentFloor || 0, ashfallSeen: !!world.ashfallSeen, lorePages: (world.lorePages || []).slice(), scrapsFound: (world.scrapsFound || []).slice() },
     p: {
     hp: player.hp, baseMaxHp: player.baseMaxHp, baseAtk: player.baseAtk, baseDef: player.baseDef, level: player.level, xp: player.xp, gold: player.gold,
-    equip: player.equip, inv: player.inv, kills: player.kills, deaths: player.deaths, bestFloor: player.bestFloor, x: player.x, y: player.y, facing: player.facing, _sharpen: !!player._sharpen, _loaf: !!player._loaf } };
+    equip: player.equip, inv: player.inv, kills: player.kills, deaths: player.deaths, bestFloor: player.bestFloor, x: player.x, y: player.y, facing: player.facing, _sharpen: !!player._sharpen, _loaf: !!player._loaf, bestDescentFloor: player.bestDescentFloor || 0, descentMilestones: (player.descentMilestones || []).slice(), dawnWard: player.dawnWard || 0 } };
+  if (worldZone === "dungeon") payload.dungeonFloor = snapshotDungeonFloor();
   if (typeof attachRetirementSave === "function") attachRetirementSave(payload);
   return JSON.stringify(payload);
 }
@@ -2323,7 +2541,8 @@ function readSave() {
 }
 function applyPlayer(p) {
   player = newPlayer();
-  for (const k of ["hp", "baseMaxHp", "baseAtk", "baseDef", "level", "xp", "gold", "kills", "deaths", "bestFloor"]) if (typeof p[k] === "number" && isFinite(p[k])) player[k] = p[k];
+  for (const k of ["hp", "baseMaxHp", "baseAtk", "baseDef", "level", "xp", "gold", "kills", "deaths", "bestFloor", "bestDescentFloor", "dawnWard"]) if (typeof p[k] === "number" && isFinite(p[k])) player[k] = p[k];
+  if (Array.isArray(p.descentMilestones)) player.descentMilestones = p.descentMilestones.slice();
   player._sharpen = !!p._sharpen; player._loaf = !!p._loaf;
   if (typeof applyRetirementPlayer === "function") applyRetirementPlayer(p);
   if (p.equip && typeof p.equip === "object") for (const s of SLOTS) player.equip[s] = p.equip[s] || null;
@@ -2342,6 +2561,10 @@ function applySave(d) {
   applyPlayer(d.p);
   world.bossesBeaten = (d.world && Array.isArray(d.world.bossesBeaten)) ? d.world.bossesBeaten.slice() : [];
   world.caves = (d.world && Array.isArray(d.world.caves)) ? d.world.caves.slice() : [];
+  world.bestDescentFloor = (d.world && d.world.bestDescentFloor) || 0;
+  world.ashfallSeen = !!(d.world && d.world.ashfallSeen);
+  world.lorePages = (d.world && Array.isArray(d.world.lorePages)) ? d.world.lorePages.slice() : [];
+  world.scrapsFound = (d.world && Array.isArray(d.world.scrapsFound)) ? d.world.scrapsFound.slice() : [];
   townExplored = d.world ? unpackExplored(d.world.townExplored) : grid(false);
   owExplored = d.world ? unpackExplored(d.world.owExplored) : grid(false);
   dungeonRun = d.dungeon || null;
@@ -2516,6 +2739,8 @@ function spawnMiniBoss() {
 function generateFloor() {
   clearSprites(); monsters = []; floorItems = []; chests = []; projectiles = []; floats = []; particles = []; currentBoss = null; portals = []; props = []; exitPortal = null;
   const D = depth();
+  const lootD = (typeof lootDepth === "function") ? lootDepth() : D;
+  const goldD = (typeof goldDepth === "function") ? goldDepth() : D;
   const L = generateLayout(floorNum); theme = L.theme;
   placeTorches();
   explored = grid(false);
@@ -2533,7 +2758,7 @@ function generateFloor() {
   const notChoke = (x, y) => !isChokeTile(x, y);
   const near = (r) => randomFloor(0, (x, y) => notChoke(x, y) && dist(x, y, startPos.x, startPos.y) <= r && dist(x, y, startPos.x, startPos.y) >= 2);
   let p = near(4); if (p) addChest(p.x, p.y, false);
-  p = near(5); if (p) dropItem(p.x, p.y, null, randi(4, 9) + D);
+  p = near(5); if (p) dropItem(p.x, p.y, null, randi(4, 9) + goldD);
   // chests, some locked (each locked chest gets a key somewhere on the floor)
   // Never sit a chest on a 1–2-exit corridor, or a locked lid can seal the stairs.
   const nCh = randi(2, 3) + (D > 4 ? 1 : 0);
@@ -2543,11 +2768,11 @@ function generateFloor() {
   for (let i = 0; i < locked; i++) { const q = randomFloor(3); if (q) dropItem(q.x, q.y, makeKey()); }
   ensureLockedChestReachability();
   // floor loot
-  for (let i = 0; i < randi(2, 4); i++) { const q = randomFloor(3); if (q) dropItem(q.x, q.y, rollLoot(D)); }
+  for (let i = 0; i < randi(2, 4); i++) { const q = randomFloor(3); if (q) dropItem(q.x, q.y, rollLoot(lootD)); }
   if (worldZone === "dungeon" && Math.random() < 0.28) { const q = randomFloor(3); if (q) dropItem(q.x, q.y, makeScroll("return")); }
   const nPot = D <= 2 ? 1 : (Math.random() < (D <= 9 ? 0.5 : 0.35) ? 1 : 0);
   for (let i = 0; i < nPot; i++) { const q = randomFloor(3); if (q) dropItem(q.x, q.y, makePotion("heal")); }
-  for (let i = 0; i < randi(3, 6); i++) { const q = randomFloor(3); if (q) dropItem(q.x, q.y, null, randi(3, 8 + D * 2)); }
+  for (let i = 0; i < randi(3, 6); i++) { const q = randomFloor(3); if (q) dropItem(q.x, q.y, null, randi(3, 8 + goldD * 2)); }
   // monsters
   const types = monsterTypesFor(D);
   const nMon = D <= 3
@@ -2574,7 +2799,7 @@ function generateFloor() {
   }
   const q = randomFloor(4, (x, y) => dist(x, y, startPos.x, startPos.y) <= 7); if (q) spawnMonster(choice(["slime", "bat", "slime"]), q.x, q.y, { noElite: true });
   if (L.isBoss) {
-    if (dungeonRun && dungeonRun.kind === "cave") spawnMiniBoss();
+    if (dungeonRun && (dungeonRun.kind === "cave" || dungeonRun.kind === "descent")) spawnMiniBoss();
     else if (dungeonRun && dungeonRun.bossId && isBossBeaten(dungeonRun.bossId)) {
       const room = rooms.find(r => r.boss) || rooms[rooms.length - 1];
       const c = room ? center(room) : startPos;
@@ -2584,7 +2809,9 @@ function generateFloor() {
   stairsLocked = !!currentBoss && !!stairs;
   sealMesh = null;
   if (stairsLocked) { sealMesh = makeSprite("seal", 1.0, 1.0, { add: true, center: true }); sealMesh.material.uniforms.uColor.value.set(1, 0.35, 0.25); sealMesh.material.uniforms.uOpacity.value = 0.9; sealMesh.userData.billboard = false; sealMesh.rotation.x = -Math.PI / 2; }
+  if (typeof applyFloorHazards === "function") applyFloorHazards();
   ensureArrivalConnected();
+  if (dungeonRun && (dungeonRun.biome === "drowned" || dungeonRun.biome === "fungal")) buildLevel(theme);
   ensureLockedChestReachability();
   player.x = startPos.x; player.y = startPos.y; player.facing = pickStartFacing(); player.revealed = false;
   snapCam(); markExplored();
@@ -2880,7 +3107,7 @@ function openChest(c) {
   }
   SFX.open();
   const S = stats();
-  const d = depth();
+  const d = (typeof goldDepth === "function") ? goldDepth() : depth();
   const g = Math.floor((randi(6, 14) + d * 2) * (c.locked ? 2 : 1) * (1 + S.gold / 100)); player.gold += g;
   const loot = c.locked ? [rollLoot(d, 2), rollLoot(d, 1)] : [rollLoot(d, Math.random() < 0.3 ? 1 : 0)];
   const names = [];
@@ -3025,14 +3252,14 @@ function readScroll(sub) {
   afterPlayerTurn(); return true;
 }
 function descend() {
-  if (dungeonRun && floorNum >= dungeonRun.floors) return;
+  if (dungeonRun && dungeonRun.floors > 0 && floorNum >= dungeonRun.floors) return;
   SFX.stairs(); floorNum++;
   player.bestFloor = Math.max(player.bestFloor, depth());
-  const isBoss = dungeonRun && floorNum === dungeonRun.floors;
+  const isBoss = (typeof isRunBossFloor === "function") ? isRunBossFloor(floorNum) : (dungeonRun && dungeonRun.floors > 0 && floorNum === dungeonRun.floors);
   generateFloor();
   heal(Math.ceil(maxHp() * 0.12), true);
   banner = { text: "FLOOR " + floorNum, sub: theme.name + (isBoss ? " — a presence waits below." : ""), t: 0, color: isBoss ? "#ff9090" : "#e0d8c0", life: 1800 };
-  msg("You descend to floor " + floorNum + " of " + (dungeonRun ? dungeonRun.floors : "?") + " (" + genKind.replace("mixed:", "mixed ") + ").", "#d0c8ff");
+  msg("You descend to floor " + floorNum + ((dungeonRun && dungeonRun.floors > 0) ? (" of " + dungeonRun.floors) : "") + " (" + genKind.replace("mixed:", "mixed ") + ").", "#d0c8ff");
   clearAnim(); fadeIn = 1;
   if (saveGame()) msg("Progress saved.", "#8a9a8a");
 }
@@ -3602,10 +3829,17 @@ function continueGame() {
     msg(n === 1 ? "One item in the save didn't fit the pack and was left behind." : (n + " items in the save didn't fit the pack and were left behind."), "#ffb090");
   }
   if (worldZone === "dungeon" && dungeonRun) {
-    generateFloor();
-    if (at && canStand(at.x, at.y)) { player.x = at.x; player.y = at.y; if (facing != null) player.facing = facing; snapCam(); markExplored(); }
+    const snap = sv.dungeonFloor;
+    if (snap && snap.tiles && restoreDungeonFloor(snap)) {
+      if (at && canStand(at.x, at.y)) { player.x = at.x; player.y = at.y; if (facing != null) player.facing = facing; snapCam(); }
+      // Fog comes from the snapshot; do not re-reveal a radius around the hero.
+    } else {
+      generateFloor();
+      if (at && canStand(at.x, at.y)) { player.x = at.x; player.y = at.y; if (facing != null) player.facing = facing; snapCam(); markExplored(); }
+    }
     clearAnim();
-    banner = { text: dungeonRun.name.toUpperCase(), sub: "Welcome back. Floor " + floorNum + " of " + dungeonRun.floors, t: 0, color: "#e0d8c0", life: 2000 };
+    banner = { text: dungeonRun.name.toUpperCase(), sub: "Welcome back. Floor " + floorNum + (dungeonRun.floors > 0 ? (" of " + dungeonRun.floors) : ""), t: 0, color: "#e0d8c0", life: 2000 };
+    if (typeof onEnterDungeonV43 === "function") onEnterDungeonV43(dungeonRun);
   } else if (worldZone === "overworld") {
     enterOverworld({ at: at, facing: facing, rerollCaves: false, banner: true, sub: "Welcome back to the road." });
   } else {
@@ -4101,7 +4335,7 @@ function bindEarly() { glCanvas = $("gl"); hudCanvas = $("hud"); hud = hudCanvas
 window.__AD64 = {
   errors: _errors, art: ART_REPORT, version: GAME_VERSION, wasdStrafe: WASD_STRAFE, store: () => Store.available,
   audio: () => ({ decoded: Object.keys(SFX.buffers), theme: !!(SFX.musicWanted && SFX.musicSrc), muted: SFX.muted, unlocked: SFX.unlocked, duration: SFX.buffers.somber_theme ? SFX.buffers.somber_theme.duration : 0, loopStart: SFX.musicSrc ? SFX.musicSrc.loopStart : null, loopEnd: SFX.musicSrc ? SFX.musicSrc.loopEnd : null }),
-  depth: () => depth(), healPotionAmount: () => healPotionAmount(), wellPrice: () => wellPrice(), caveChampions: () => CAVE_CHAMPIONS, bossDungeons: () => BOSS_DUNGEONS.map(d => ({ id: d.id, baseTier: d.baseTier, floors: d.floors })),
+  depth: () => depth(), healPotionAmount: () => healPotionAmount(), wellPrice: () => wellPrice(), caveChampions: () => CAVE_CHAMPIONS, bossDungeons: () => BOSS_DUNGEONS.map(d => ({ id: d.id, baseTier: d.baseTier, floors: d.floors })), floorSignature, snapshotDungeonFloor,
   state: () => ({ mode, floor: floorNum, gen: genKind, theme: theme && theme.name, zone: worldZone, depth: depth(), animating, mapOpen, location: locationCaption(), bossesBeaten: (world.bossesBeaten || []).slice(), caves: (world.caves || []).map(c => ({ id: c.id, name: c.name, floors: c.floors, x: c.x, y: c.y })), dungeon: dungeonRun && { id: dungeonRun.id, name: dungeonRun.name, kind: dungeonRun.kind, floor: floorNum, floors: dungeonRun.floors, baseTier: dungeonRun.baseTier }, portals: portals.map(p => ({ x: p.x, y: p.y, kind: p.kind, id: p.id || null })), player: player && { x: player.x, y: player.y, facing: player.facing, hp: player.hp, maxHp: player && player.baseMaxHp != null ? maxHp() : 0, level: player.level, gold: player.gold, inv: player.inv && player.inv.length, weapon: player.equip && player.equip.weapon && player.equip.weapon.name }, monsters: monsters.filter(m => m.alive).length, boss: currentBoss && { name: currentBoss.name, title: currentBoss.title || "Champion", color: currentBoss.color || "#ff9a50", intro: currentBoss.intro || "", hp: currentBoss.hp, x: currentBoss.x, y: currentBoss.y, seen: currentBoss.seen, storyBoss: !!currentBoss.storyBoss }, chests: chests.length, items: floorItems.length, torches: torches.length, view: [viewW, viewH], touch: SHOW_TOUCH, landscape: LANDSCAPE_TOUCH, gl: renderer && renderer.getContext() && renderer.getContext().constructor.name, buffer: renderer && [renderer.domElement.width, renderer.domElement.height], drawCalls: renderer && renderer.info.render.calls, pdb: renderer && renderer.getContext().getContextAttributes().preserveDrawingBuffer, aa: renderer && renderer.getContext().getContextAttributes().antialias, tris: renderer && renderer.info.render.triangles }),
   cull: () => ({ ...cullStats }), lastMsg: () => msgs.length ? msgs[msgs.length - 1].text : "", toTitle: () => goTitle(),
   openGallery, closeGallery, openGalleryItem, galleryDelta, closeGalleryViewer, galleryState,
@@ -6528,6 +6762,1050 @@ if (typeof window !== "undefined" && window.__AD64) {
   });
 }
 
+
+/* Ashen Depths v4.4 — A1 Ashfall / Lioren's Sunspire, P5 Endless Descent,
+   A2 cave biomes, L2/L3 lore, M5 SFX, wallpapers, Windows Exit.
+   Loaded after v43-fx.js. Anthony approved 2026-11-21. */
+(function () {
+  "use strict";
+
+  const STORY_BOSSES = ["morgana", "vesper", "hollow", "isolde", "ashkar"];
+  const LAST_WORDS = {
+    morgana: "I hid them from the fire, and from the dawn too. Let them see again.",
+    vesper: "The music ends at last. Forgive a host who kept his guests too long.",
+    hollow: "My watch is ended. Tell my lord I held the line. Now I may rest.",
+    isolde: "I thought the cold would keep them safe. Open the doors. Let them in.",
+    ashkar: "I only wanted light for every window. Carry it better than I did.",
+    boss6: "I kept the morning too long, afraid to spend it. Take it home and share it."
+  };
+  const LORE_PAGES = {
+    morgana: { title: "The Veil Lifts", body: "Morgana was a scholar of the old halls, tall in violet robes, a veil across her brow and a staff of night in her hand. She believed the ash was a fire that seeing would only feed. So she taught the dark as a kindness: hide the town, hide the road, hide even the windows, and the flame would pass over. Pupils learned to write that lesson until their hands ached. The kindness became a crypt. When a Torchbearer comes with a light she cannot close, the veil can be lifted. She is still one woman, one form, one defeat. The Nightfall Staff, in honest hands, binds a foe for a finishing blow \u2014 a tool, not a shroud over a whole town." },
+    vesper: { title: "The Last Dance of the Manor", body: "Lord Vesper kept a house of music under the manor, a crimson-caped host who would not let a gathering end. When the ash fell, he lit more candles and called for another dance, as if courtesy could hold the roof up. Guests grew fewer. The music did not. He is still a courtly man, still sure a full hall is a kind of safety, and he can be overthrown without becoming something else. The Crimson Fang drinks what it spills. In a hero's keeping it is a fair trade of strength. In his, it was a reason never to say goodnight." },
+    hollow: { title: "A Vow Laid Down", body: "Sir Hollow was captain of the mound guard, oath-bound to hold the barrow until his lord rode home. The company left. The marsh rose. He did not. Armor still stands where a man once stood, visor down, greatsword up, a watch kept past all reason. He is still one warden, one form, one fight. The Oathbreaker ends a vow long past its time. When he falls, the watch can end, and a tired knight may rest." },
+    isolde: { title: "The Thaw", body: "Queen Isolde ruled a vault of stores and deep cold, sure that ice would keep fire out and her people safe. The shield became a kingdom. Warmth was treated as a trespass. Those who knocked were left in the wind. She is still a queen, still composed, still wrong, and she can be overthrown without being unmade. Winter's Edge is a precise frost, not an endless one. When she falls, doors can open, and seed kept for hard winters can be shared again." },
+    ashkar: { title: "The Keeper of the Fire", body: "Ashkar was the keeper of the sacred fire. He tried to kindle a flame that would never die, so no hearth would go dark and no farewell would be final. The working escaped him. Pale ash climbed the stair and emptied the town he had meant to save. He stayed in the pit, feeding the same fire, too proud and too sorry to let it go out. He is still a man, one form, one defeat. The Cinderblade is that fire given a rightful edge \u2014 meant to be carried on the road, not hoarded in the dark." },
+    boss6: { title: "The Kept Morning", body: "Above the grey, a high spire stood on the south road, hidden only by the ash. Its warden was Lioren. Each dawn he opened the high shutters. He let the light go where it was needed. When the ash began to fall, he shut the last true daylight inside, believing morning could be stored like grain and spent only when the sky was safe. Years passed. Travelers were turned away. No one carried a little light home to Dawnhollow. He is still sure the town is too fragile to be trusted with morning. He is wrong, and he can be beaten as he is. Firstlight is a kept morning, meant to be shared on the road home." }
+  };
+
+  const SCRAPS = [
+    { id:"LS-01", title:"Fountain Rim", zone:"town", body:"Market day. Bring a song and a coin, and leave with both.", near:"fountain" },
+    { id:"LS-02", title:"The Lantern Roll", zone:"town", body:"Lantern duty, south road: one lamp per house, lit at dusk. Embers from the pit, as always.", near:"south_gate" },
+    { id:"LS-03", title:"Chalk on a Door", zone:"town", body:"Gone to the hills till the grey rain stops. The key is under the step. We are coming back.", near:"east" },
+    { id:"LS-04", title:"To Whoever Lights the Hearth", zone:"town", body:"If this house is warm, thank you. Mind the third stair; it creaks. Our kettle is yours.", near:"north" },
+    { id:"LS-05", title:"Well Stone", zone:"town", body:"Elda's well. Drink, rest, and go well.", near:"well" },
+    { id:"LS-06", title:"Mile Post", zone:"overworld", body:"Dawnhollow, one mile. Lanterns lit at dusk.", near:"mile" },
+    { id:"LS-07", title:"Pinned to a Dead Tree", zone:"overworld", body:"Grey rain fell and would not settle. The fields are gone. Keep your mouths covered.", near:"ashkar_path" },
+    { id:"LS-08", title:"Milestone at the Fork", zone:"overworld", body:"Five roads. Five houses. One country, and every house a neighbor.", near:"fork" },
+    { id:"LS-09", title:"A Carter's Page", zone:"overworld", body:"Bram, I could not wait. Take the cart and keep the gate. Be here when they come home.", near:"hollow_cart" },
+    { id:"LS-10", title:"A Student's Lesson", zone:"dungeon", dung:"morgana", floor:1, body:"Lesson nine: the dark keeps us safe. I wrote it ten times. I do not believe it yet." },
+    { id:"LS-11", title:"Under a Shut Lamp", zone:"dungeon", dung:"morgana", floor:2, body:"Fire cannot burn what it cannot see, she says. I cannot see my mother's window anymore." },
+    { id:"LS-12", title:"Above the Grate", zone:"dungeon", dung:"morgana", floor:1, body:"Seek, and the halls will answer.", near:"entry" },
+    { id:"LS-13", title:"A Card in Red Ink", zone:"dungeon", dung:"vesper", floor:1, body:"Lord Vesper requests the pleasure of your company. Music at dusk. All are welcome." },
+    { id:"LS-14", title:"Cellar Book", zone:"dungeon", dung:"vesper", floor:3, body:"Guests this week: none. Candles lit: forty. His Lordship asks that the music go on." },
+    { id:"LS-15", title:"A Servant's Goodbye", zone:"dungeon", dung:"vesper", floor:4, body:"My lord, I leave with the others. Come with us. Some things matter more than a full hall." },
+    { id:"LS-16", title:"The Barrow Oath", zone:"dungeon", dung:"hollow", floor:1, body:"We hold the mound until our lord rides home.", near:"entry" },
+    { id:"LS-17", title:"Folded in a Gauntlet", zone:"dungeon", dung:"hollow", floor:3, body:"Captain, the marsh is rising and the company has gone. Our lord is not coming. Come home." },
+    { id:"LS-18", title:"Scratched by the Door", zone:"dungeon", dung:"hollow", floor:5, body:"Still here. Still here. Still here.", near:"stairs" },
+    { id:"LS-19", title:"Vault Stores", zone:"dungeon", dung:"isolde", floor:1, body:"Grain, two hundred sacks. Seed, sealed in cold. Enough for three hard winters, if shared." },
+    { id:"LS-20", title:"By the Queen's Word", zone:"dungeon", dung:"isolde", floor:4, body:"Let the doors be sealed in ice, so no fire may enter. Let no one enter." },
+    { id:"LS-21", title:"Left at the Ice Door", zone:"dungeon", dung:"isolde", floor:6, body:"We knocked till our hands went numb. We'll try the hills. Keep the seed and open someday." },
+    { id:"LS-22", title:"The Keeper's Hope", zone:"dungeon", dung:"ashkar", floor:2, body:"A fire that never dies. No window dark, no farewell final. No one need ever be cold again." },
+    { id:"LS-23", title:"The Keeper's Fear", zone:"dungeon", dung:"ashkar", floor:6, body:"The flame has risen past the braziers. It comes down as ash. I will stay and put it right." },
+    { id:"LS-24", title:"Brazier Ring", zone:"dungeon", dung:"ashkar", floor:9, body:"Tend the fire. Share the light. Let it rest when the night is done." },
+    { id:"LS-25", title:"Goblin Tally", zone:"cave", champ:"goblin", body:"Lanterns took: 12. Pots took: 7. Rubble crown: the slime found it first. Not fair." },
+    { id:"LS-26", title:"Cult Mark", zone:"cave", champ:"acolyte", body:"The ash is forever. The town is gone. Someone scratched under it: Not yet." },
+    { id:"LS-27", title:"Herb Wrap", zone:"cave", body:"Found a green shoot in the ash. Wrapped it to plant by the well. Something still grows." }
+  ];
+
+  const DROWNED_NAMES = ["Still Nave", "Flooded Chapel", "Lantern Choir", "Mossed Transept", "Quiet Font", "Sunken Aisle"];
+  const FUNGAL_NAMES = ["Capwarren", "Spore Hollow", "Veilburrow", "Glowroot Den", "Puffball Cleft", "Mycene Pit"];
+
+  window.postStoryUnlocked = function postStoryUnlocked() {
+    if (!world || !world.bossesBeaten) return false;
+    return STORY_BOSSES.every(id => isBossBeaten(id));
+  };
+  window.isDescentRun = function isDescentRun() {
+    return !!(dungeonRun && dungeonRun.kind === "descent");
+  };
+  window.lootDepth = function lootDepth() {
+    if (!isDescentRun()) return depth();
+    const F = floorNum;
+    return Math.min(48, 36 + Math.floor((F - 1) * 0.25));
+  };
+  window.goldDepth = function goldDepth() {
+    if (!isDescentRun()) return depth();
+    return Math.min(depth(), 40);
+  };
+  window.isRunBossFloor = function isRunBossFloor(f) {
+    f = f == null ? floorNum : f;
+    if (!(worldZone === "dungeon" && dungeonRun)) return (f % 3 === 0);
+    if (dungeonRun.kind === "descent") return f > 0 && f % 5 === 0;
+    return dungeonRun.floors > 0 && f === dungeonRun.floors;
+  };
+
+  /* ---- tables ---- */
+  RELICS.relic6 = {
+    name: "Firstlight", atk: 13, effect: "dawnward", base: "spear",
+    hand: "weapon_relic6", icon: "weapon_relic6_icon",
+    desc: "A kept morning wards you, clearing a harm or turning the next blow."
+  };
+  BOSSES.push({
+    id: "boss6", name: "Lioren", title: "the Lightwarden", sprite: "boss_boss6",
+    weapon: "relic6", pattern: "radiance", color: "#f0c860",
+    intro: "Clean light spills from high windows. Lioren, the Lightwarden, lowers his spear."
+  });
+  // Internal theme name is Brightstone; "Sunspire" is the player-facing short name.
+  THEMES.push({
+    name: "Sunspire", internal: "Brightstone", fog: [0.07, 0.07, 0.09], amb: [0.28, 0.26, 0.24],
+    torch: [1.0, 0.82, 0.45], walls: ["wall_boss6", "wall_boss6_2"], tint: [1.08, 1.04, 0.95]
+  });
+  window.THEME_ASHFALL = {
+    name: "Ashfall", fog: [0.14, 0.1, 0.08], amb: [0.52, 0.4, 0.32],
+    torch: [1.0, 0.62, 0.32], walls: ["ow_cliff_ashfall", "ow_cliff_ashfall"],
+    tint: [1.08, 1.0, 0.9], outdoor: true,
+    floorTex: "ow_grass_ashfall", pathTex: "ow_path_ashfall",
+    townFloor: "town_ground", sky: "sky_ashfall", fogNear: 14, fogFar: 36
+  };
+  BOSS_DUNGEONS.push({
+    id: "boss6", name: "Lioren's Sunspire", short: "Sunspire", floors: 12,
+    boss: "boss6", baseTier: 38, themeIdx: 4, unlock: "postStory",
+    entrance: "entrance_boss6", floorTex: "floor_boss6", walls: ["wall_boss6", "wall_boss6_2"],
+    hint: "The way is open. Lioren's Sunspire waits below.",
+    lockedHint: "Sealed. The last fire has not yet been faced."
+  });
+
+  const _dungeonUnlocked = dungeonUnlocked;
+  window.dungeonUnlocked = function (d) {
+    if (d && (d.id === "boss6" || d.unlock === "postStory")) return postStoryUnlocked();
+    return _dungeonUnlocked(d);
+  };
+
+  function reservedTile(x, y) {
+    const spots = [[20, 4], [20, 36]];
+    for (const [sx, sy] of spots) if (Math.abs(x - sx) <= 1 && Math.abs(y - sy) <= 1) return true;
+    return false;
+  }
+
+  function pickBiome(beaten, used) {
+    let ws;
+    if (beaten <= 0) ws = [["standard", 70], ["drowned", 15], ["fungal", 15]];
+    else if (beaten <= 2) ws = [["standard", 50], ["drowned", 25], ["fungal", 25]];
+    else if (beaten <= 4) ws = [["standard", 40], ["drowned", 30], ["fungal", 30]];
+    else ws = [["standard", 34], ["drowned", 33], ["fungal", 33]];
+    for (let tries = 0; tries < 8; tries++) {
+      const b = weighted(ws);
+      if (b === "standard") return b;
+      if (!used[b]) return b;
+    }
+    return "standard";
+  }
+
+  const _rollCaves = rollCaves;
+  window.rollCaves = function () {
+    const slots = [
+      { x: 12, y: 12 }, { x: 26, y: 13 }, { x: 5, y: 20 }, { x: 15, y: 33 }, { x: 24, y: 27 }
+    ].filter(s => !reservedTile(s.x, s.y));
+    shuffle(slots);
+    const n = randi(2, 3);
+    const beaten = world.bossesBeaten.length;
+    world.caves = [];
+    const used = {};
+    for (let i = 0; i < n; i++) {
+      const s = slots[i];
+      const biome = pickBiome(beaten, used);
+      if (biome !== "standard") used[biome] = true;
+      const names = biome === "drowned" ? DROWNED_NAMES : biome === "fungal" ? FUNGAL_NAMES : CAVE_NAMES;
+      world.caves.push({
+        id: "cave" + i, name: choice(names), x: s.x, y: s.y,
+        floors: randi(2, 4), baseTier: 3 + beaten * 5, biome
+      });
+    }
+  };
+
+  function applyAshfallVisuals() {
+    if (!postStoryUnlocked()) return;
+    theme = THEME_ASHFALL;
+    // living trees: keep a couple of dead ones so the land remembers
+    const keepDead = { "6,6": 1, "14,35": 1 };
+    for (const p of props) {
+      if (p.role === "dead_tree_billboard" && !keepDead[p.x + "," + p.y]) p.role = "living_tree_billboard";
+    }
+  }
+
+  function placePostStoryEntrances() {
+    if (!postStoryUnlocked()) return;
+    tiles[4][20] = T_FLOOR;
+    tiles[36][20] = T_FLOOR;
+    addPortal(20, 4, "descent", { id: "endless", hint: "The descent is open. The town is safe only while someone walks it." });
+    addProp(20, 4, "entrance_descent", { block: false, w: 1.05, h: 1.4 });
+    const d = dungeonDef("boss6");
+    addPortal(20, 36, "dungeon", { id: "boss6", hint: d.hint, def: d });
+    addProp(20, 36, "entrance_boss6", { block: false, w: 1.15, h: 1.55 });
+  }
+
+  const _buildOW = buildOverworldMap;
+  window.buildOverworldMap = function (opts) {
+    const sixth = BOSS_DUNGEONS.find(d => d.id === "boss6");
+    const idx = sixth ? BOSS_DUNGEONS.indexOf(sixth) : -1;
+    if (idx >= 0) BOSS_DUNGEONS.splice(idx, 1);
+    try { _buildOW(opts); }
+    finally { if (sixth && idx >= 0) BOSS_DUNGEONS.splice(idx, 0, sixth); }
+    placePostStoryEntrances();
+    applyAshfallVisuals();
+    // biome cave entrances
+    for (const c of (world.caves || [])) {
+      const pr = props.filter(p => p.x === c.x && p.y === c.y && String(p.role).indexOf("entrance_cave") === 0);
+      if (c.biome === "drowned") pr.forEach(p => { p.role = "entrance_cave_drowned"; });
+      if (c.biome === "fungal") pr.forEach(p => { p.role = "entrance_cave_fungal"; });
+      const po = portals.find(p => p.kind === "cave" && p.id === c.id);
+      if (po && c.biome && c.biome !== "standard") {
+        const place = c.biome === "drowned" ? "a drowned nave" : "a fungal hive";
+        po.hint = c.name + " \u2014 " + place + ", " + c.floors + " floors deep.";
+      }
+    }
+  };
+
+  const _enterOW = enterOverworld;
+  window.enterOverworld = function (opts) {
+    opts = opts || {};
+    resetHazards();
+    const first = postStoryUnlocked() && !(world && world.ashfallSeen);
+    if (first && !opts.sub && opts.banner !== false) {
+      opts = Object.assign({}, opts, { sub: "The sky is clearer. A new road has opened in the south." });
+    }
+    _enterOW(opts);
+    if (first) world.ashfallSeen = true;
+    maybePlaceOverworldScraps();
+  };
+
+  const _locCap = locationCaption;
+  window.locationCaption = function () {
+    if (worldZone === "overworld" && postStoryUnlocked()) return "Ashfall";
+    if (isDescentRun()) return "Endless Descent \u2014 Floor " + floorNum;
+    return _locCap();
+  };
+
+  const _startCave = startCave;
+  window.startCave = function (cave, fromPortal) {
+    if (!cave) return;
+    cave.visited = true;
+    const ret = fromPortal ? { x: fromPortal.x, y: fromPortal.y + (fromPortal.y < MH - 2 ? 1 : -1) } : { x: 20, y: 5 };
+    enterDungeon({
+      kind: "cave", id: cave.id, name: cave.name, floors: cave.floors, baseTier: cave.baseTier,
+      biome: cave.biome || "standard",
+      returnAt: ret, returnFacing: 1
+    });
+  };
+
+  function startEndlessDescent(fromPortal) {
+    const ret = fromPortal ? { x: fromPortal.x, y: fromPortal.y + 1 } : { x: 20, y: 5 };
+    enterDungeon({
+      kind: "descent", id: "endless", name: "Endless Descent", floors: 0, baseTier: 36,
+      bossId: null, themeIdx: 0, returnAt: ret, returnFacing: 1
+    });
+    banner = { text: "ENDLESS DESCENT", sub: "Floor 1. The pits stay open. Walk them, and the road stays bright.", t: 0, color: "#e8d090", life: 2200 };
+    msg("You enter the Endless Descent.", "#d0c8ff");
+  }
+  window.startEndlessDescent = startEndlessDescent;
+
+  const _handlePortal = handlePortal;
+  window.handlePortal = function (p) {
+    if (p && p.kind === "descent") { SFX.stairs(); startEndlessDescent(p); return true; }
+    return _handlePortal(p);
+  };
+
+  function descentThemeFor(f) {
+    const band = Math.floor(((f - 1) % 15) / 3); // 0..4 cycling every 15 floors
+    const table = [
+      { themeIdx: 0, floorTex: "floor_crypt", walls: ["wall_crypt", "wall_crypt"], music: "morgana" },
+      { themeIdx: 0, floorTex: "floor_manor", walls: ["wall_manor", "wall_manor"], music: "vesper" },
+      { themeIdx: 1, floorTex: "floor_barrow", walls: ["wall_barrow", "wall_barrow"], music: "hollow" },
+      { themeIdx: 2, floorTex: "floor_vault", walls: ["wall_vault", "wall_vault"], music: "isolde" },
+      { themeIdx: 3, floorTex: "floor_pit", walls: ["wall_pit", "wall_pit"], music: "ashkar" }
+    ];
+    return table[band];
+  }
+
+  const _genLayout = generateLayout;
+  window.generateLayout = function (floor) {
+    if (isDescentRun()) {
+      const t = descentThemeFor(floorNum);
+      dungeonRun.themeIdx = t.themeIdx;
+      dungeonRun._tex = t;
+    } else if (dungeonRun && dungeonRun.kind === "cave") {
+      if (dungeonRun.biome === "drowned") {
+        dungeonRun.themeIdx = 1;
+        dungeonRun._tex = { floorTex: "floor_cave_drowned", walls: ["wall_cave_drowned", "wall_cave_drowned_2"] };
+      } else if (dungeonRun.biome === "fungal") {
+        dungeonRun.themeIdx = 1;
+        dungeonRun._tex = { floorTex: "floor_cave_fungal", walls: ["wall_cave_fungal", "wall_cave_fungal_2"] };
+      }
+    }
+    const r = _genLayout(floor);
+    if (dungeonRun && dungeonRun._tex && r && r.theme) {
+      if (dungeonRun._tex.floorTex) r.theme.floorTex = dungeonRun._tex.floorTex;
+      if (dungeonRun._tex.walls) r.theme.walls = dungeonRun._tex.walls;
+      theme = r.theme;
+    }
+    return r;
+  };
+
+  const _rollLoot = rollLoot;
+  window.rollLoot = function (floor, bump) {
+    if (dungeonRun && dungeonRun.biome === "drowned") {
+      const kind = weighted([["weapon", 24], ["armor", 26], ["jewel", 20], ["potion", 10], ["scroll", 14], ["key", 6]]);
+      const rar = rollRarity(floor, bump);
+      if (kind === "weapon") return makeWeapon(floor, rar);
+      if (kind === "armor") return makeArmor(floor, rar);
+      if (kind === "jewel") return makeJewel(floor, rar === "common" ? "uncommon" : rar);
+      if (kind === "potion") return makePotion(Math.random() < 0.08 ? "vigor" : "heal");
+      if (kind === "scroll") return makeScroll(choice(["fireball", "teleport", "mapping", "warding", "return"]));
+      return makeKey();
+    }
+    if (dungeonRun && dungeonRun.biome === "fungal") {
+      const kind = weighted([["weapon", 26], ["armor", 28], ["jewel", 14], ["potion", 16], ["scroll", 10], ["key", 6]]);
+      const rar = rollRarity(floor, bump);
+      if (kind === "weapon") return makeWeapon(floor, rar);
+      if (kind === "armor") return makeArmor(floor, rar);
+      if (kind === "jewel") return makeJewel(floor, rar === "common" ? "uncommon" : rar);
+      if (kind === "potion") return makePotion(Math.random() < 0.08 ? "vigor" : "heal");
+      if (kind === "scroll") return makeScroll(choice(["fireball", "teleport", "mapping", "warding", "return"]));
+      return makeKey();
+    }
+    return _rollLoot(floor, bump);
+  };
+
+  const _monsterTypesFor = monsterTypesFor;
+  window.monsterTypesFor = function (floor) {
+    const base = _monsterTypesFor(floor);
+    const biome = dungeonRun && dungeonRun.biome;
+    if (!biome || biome === "standard") return base;
+    const w = biome === "drowned"
+      ? { slime: 3, bat: 2, skel: 3, acolyte: 3, goblin: 1, spider: 1 }
+      : { slime: 3, spider: 3, goblin: 2, bat: 2, skel: 1, acolyte: 1 };
+    const pool = [];
+    for (const typ of base) {
+      const n = w[typ] || 1;
+      for (let i = 0; i < n; i++) pool.push(typ);
+    }
+    return pool.length ? pool : base;
+  };
+
+  const _spawnMon = spawnMonster;
+  window.spawnMonster = function (type, x, y, opts) {
+    const m = _spawnMon(type, x, y, opts);
+    const biome = dungeonRun && dungeonRun.biome;
+    if (m && biome === "drowned" && !m.isBoss) {
+      const spr = { goblin: "monster_goblin_drowned", bat: "monster_bat_drowned", slime: "monster_slime_drowned", skel: "monster_skeleton_drowned", spider: "monster_spider_drowned", acolyte: "monster_acolyte_drowned" }[type];
+      if (spr && TEX[spr]) { try { removeSprite(m.mesh); m.spr = spr; m.mesh = makeSprite(spr, null, m.scale || 1, {}); } catch (e) { } }
+    }
+    if (m && biome === "fungal" && !m.isBoss) {
+      const spr = { goblin: "monster_goblin_fungal", bat: "monster_bat_fungal", slime: "monster_slime_fungal", skel: "monster_skeleton_fungal", spider: "monster_spider_fungal", acolyte: "monster_acolyte_fungal" }[type];
+      if (spr && TEX[spr]) { try { removeSprite(m.mesh); m.spr = spr; m.mesh = makeSprite(spr, null, m.scale || 1, {}); } catch (e) { } }
+    }
+    return m;
+  };
+
+  const _spawnMini = spawnMiniBoss;
+  window.spawnMiniBoss = function () {
+    const biome = dungeonRun && dungeonRun.biome;
+    let forced = null;
+    if (biome === "drowned") forced = weighted([["skel", 40], ["acolyte", 30], ["slime", 30]]);
+    else if (biome === "fungal") forced = weighted([["goblin", 30], ["spider", 40], ["slime", 30]]);
+    const _choice = choice;
+    if (forced) window.choice = function (arr) {
+      if (Array.isArray(arr) && arr.length === 5 && arr.indexOf("skel") >= 0) return forced;
+      return _choice(arr);
+    };
+    let m;
+    try { m = _spawnMini(); }
+    finally { if (forced) window.choice = _choice; }
+    if (m && isDescentRun()) {
+      m.title = "Descent Guardian";
+    }
+    if (m && biome === "drowned") {
+      const spr = { skel: "miniboss_bone_knight_drowned", acolyte: "miniboss_cult_hierophant_drowned", slime: "miniboss_giant_slime_king_drowned" }[m.type];
+      if (spr && TEX[spr]) { try { removeSprite(m.mesh); m.spr = spr; m.mesh = makeSprite(spr, null, m.scale || 1, {}); } catch (e) { } }
+    }
+    if (m && biome === "fungal") {
+      const spr = { goblin: "miniboss_goblin_warchief_fungal", spider: "miniboss_broodmother_spider_fungal", slime: "miniboss_giant_slime_king_fungal" }[m.type];
+      if (spr && TEX[spr]) { try { removeSprite(m.mesh); m.spr = spr; m.mesh = makeSprite(spr, null, m.scale || 1, {}); } catch (e) { } }
+    }
+    return m;
+  };
+
+  /* ---- hazards ---- */
+  let hazardAt = null; // [y][x] = "flood" | "spore" | "deep"
+  function resetHazards() { hazardAt = null; }
+  function haz(x, y) { return hazardAt && hazardAt[y] && hazardAt[y][x]; }
+  window.captureFloorExtras = function () {
+    if (!hazardAt) return null;
+    const codes = { flood: 1, spore: 2, deep: 3 };
+    const g = grid(0);
+    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (haz(x, y)) g[y][x] = codes[haz(x, y)] || 0;
+    return { hazards: packNibbleGrid(g) };
+  };
+  window.applyFloorExtras = function (snap) {
+    resetHazards();
+    if (!snap || !snap.hazards) return;
+    const g = unpackNibbleGrid(snap.hazards, 0);
+    const names = { 1: "flood", 2: "spore", 3: "deep" };
+    hazardAt = [];
+    for (let y = 0; y < MH; y++) {
+      hazardAt[y] = [];
+      for (let x = 0; x < MW; x++) if (names[g[y][x]]) hazardAt[y][x] = names[g[y][x]];
+    }
+    const hasDecal = (props || []).some(pr => pr.decal || /shallow|spore|pool/.test(pr.role || ""));
+    if (!hasDecal) paintHazardDecals();
+  };
+
+  function walkableClean(x, y) { return inB(x, y) && isWalkTile(tiles[y][x]) && !haz(x, y); }
+
+  function placeHazards() {
+    resetHazards();
+    const biome = dungeonRun && dungeonRun.biome;
+    if (biome !== "drowned" && biome !== "fungal") return;
+    hazardAt = [];
+    for (let y = 0; y < MH; y++) { hazardAt[y] = []; }
+    const walk = [];
+    for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) if (isWalkTile(tiles[y][x])) walk.push({ x, y });
+    const champ = currentBoss ? { x: currentBoss.x, y: currentBoss.y } : null;
+    const blocked = (x, y) => {
+      if (startPos && startPos.x === x && startPos.y === y) return true;
+      if (stairs && stairs.x === x && stairs.y === y) return true;
+      if (stairsUp && stairsUp.x === x && stairsUp.y === y) return true;
+      if (champ && champ.x === x && champ.y === y) return true;
+      return false;
+    };
+    const goal = stairs || (champ ? { x: champ.x, y: champ.y } : null);
+    function hasCleanPath() {
+      if (!startPos || !goal) return true;
+      const q = [{ x: startPos.x, y: startPos.y }], seen = grid(false);
+      seen[startPos.y][startPos.x] = true;
+      while (q.length) {
+        const c = q.shift();
+        if (c.x === goal.x && c.y === goal.y) return true;
+        if (champ && dist(c.x, c.y, champ.x, champ.y) === 1) return true;
+        for (const d of DIR) {
+          const x = c.x + d.x, y = c.y + d.y;
+          if (!inB(x, y) || seen[y][x]) continue;
+          if (!isWalkTile(tiles[y][x])) continue;
+          if (hazardAt[y][x] === "deep") continue;
+          if (hazardAt[y][x]) continue;
+          seen[y][x] = true; q.push({ x, y });
+        }
+      }
+      return false;
+    }
+    if (biome === "drowned") {
+      const nShallow = Math.max(1, Math.floor(walk.length * (0.10 + Math.random() * 0.06)));
+      shuffle(walk);
+      let n = 0;
+      for (const t of walk) {
+        if (n >= nShallow) break;
+        if (blocked(t.x, t.y)) continue;
+        hazardAt[t.y][t.x] = "flood";
+        if (!hasCleanPath()) { hazardAt[t.y][t.x] = null; continue; }
+        n++;
+        addProp(t.x, t.y, "floor_cave_drowned_shallow", { block: false, w: 1.0, h: 0.02, decal: true });
+      }
+      const pools = randi(2, 5);
+      for (let p = 0; p < pools; p++) {
+        const size = randi(1, 4);
+        const seed = walk.find(t => !blocked(t.x, t.y) && !haz(t.x, t.y) && !portalAt(t.x, t.y));
+        if (!seed) break;
+        const cells = [seed];
+        for (let s = 1; s < size; s++) {
+          const nbrs = [];
+          for (const c of cells) for (const d of DIR) {
+            const x = c.x + d.x, y = c.y + d.y;
+            if (inB(x, y) && isWalkTile(tiles[y][x]) && !blocked(x, y) && !haz(x, y)) nbrs.push({ x, y });
+          }
+          if (!nbrs.length) break;
+          cells.push(choice(nbrs));
+        }
+        const prev = cells.map(c => ({ x: c.x, y: c.y, t: tiles[c.y][c.x] }));
+        for (const c of cells) { hazardAt[c.y][c.x] = "deep"; tiles[c.y][c.x] = T_WATER; }
+        if (!hasCleanPath()) {
+          for (const c of prev) { tiles[c.y][c.x] = c.t; hazardAt[c.y][c.x] = null; }
+        } else {
+          for (const c of cells) addProp(c.x, c.y, "floor_cave_drowned_pool", { block: false, w: 1.0, h: 0.02, decal: true });
+        }
+      }
+    } else {
+      const nSpore = Math.max(1, Math.floor(walk.length * (0.08 + Math.random() * 0.06)));
+      shuffle(walk);
+      let n = 0;
+      for (const t of walk) {
+        if (n >= nSpore) break;
+        if (blocked(t.x, t.y)) continue;
+        hazardAt[t.y][t.x] = "spore";
+        if (!hasCleanPath()) { hazardAt[t.y][t.x] = null; continue; }
+        n++;
+        addProp(t.x, t.y, "floor_cave_fungal_spore", { block: false, w: 1.0, h: 0.02, decal: true });
+      }
+    }
+  }
+
+  function biomeExtras() {
+    const q = randomFloor(3);
+    if (!q) return;
+    if (dungeonRun && dungeonRun.biome === "drowned" && Math.random() < 0.25) {
+      dropItem(q.x, q.y, Math.random() < 0.5 ? makeScroll("warding") : makeKey());
+    }
+    if (dungeonRun && dungeonRun.biome === "fungal" && Math.random() < 0.40) {
+      dropItem(q.x, q.y, makePotion(Math.random() < 0.5 ? "antidote" : "draught"));
+    }
+  }
+
+  function markDescentProgress() {
+    if (!isDescentRun() || !player) return;
+    player.bestDescentFloor = Math.max(player.bestDescentFloor || 0, floorNum);
+    world.bestDescentFloor = Math.max(world.bestDescentFloor || 0, floorNum);
+    if ([5, 10, 20, 30].indexOf(floorNum) >= 0) {
+      player.descentMilestones = player.descentMilestones || [];
+      if (player.descentMilestones.indexOf(floorNum) < 0 && isRunBossFloor(floorNum)) {
+        // granted on guardian defeat, not merely standing; see killEnt wrap
+      }
+    }
+  }
+
+  window.applyFloorHazards = function () {
+    placeHazards();
+  };
+  function paintHazardDecals() {
+    if (!hazardAt) return;
+    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+      const h = haz(x, y);
+      if (!h) continue;
+      const role = h === "flood" ? "floor_cave_drowned_shallow" : h === "deep" ? "floor_cave_drowned_pool" : "floor_cave_fungal_spore";
+      if (!TEX[role] && !IMG[role]) continue;
+      try {
+        const s = makeSprite(role, 1.0, 1.0, {});
+        s.userData.billboard = false;
+        s.rotation.x = -Math.PI / 2;
+        s.position.set(x + 0.5, 0.02, y + 0.5);
+      } catch (e) { }
+    }
+  }
+  window.paintHazardDecals = paintHazardDecals;
+  const _genFloor = generateFloor;
+  window.generateFloor = function () {
+    resetHazards();
+    _genFloor();
+    const hasDecal = (props || []).some(pr => pr.decal || /shallow|spore|pool/.test(pr.role || ""));
+    if (!hasDecal) paintHazardDecals();
+    if (isDescentRun()) {
+      markDescentProgress();
+      if (isRunBossFloor(floorNum)) {
+        banner = { text: "FLOOR " + floorNum, sub: "A guardian waits below.", t: 0, color: "#ff9090", life: 1800 };
+      } else {
+        banner = { text: "FLOOR " + floorNum, sub: (theme && theme.name) || "", t: 0, color: "#e0d8c0", life: 1800 };
+      }
+    }
+    if (dungeonRun && (dungeonRun.biome === "drowned" || dungeonRun.biome === "fungal")) biomeExtras();
+    maybePlaceDungeonScraps();
+  };
+
+  /* flood skip / spore poison */
+  function onEnterHazard(who) {
+    if (!(dungeonRun && (dungeonRun.biome === "drowned" || dungeonRun.biome === "fungal"))) return;
+    const x = who.isPlayer ? player.x : who.x, y = who.isPlayer ? player.y : who.y;
+    const h = haz(x, y);
+    if (h === "flood") {
+      if (who.fly) return;
+      if (who.isPlayer) { player.skip = Math.max(player.skip || 0, 1); msg("The water drags at your steps.", "#80c0d0"); }
+      else { who.skip = Math.max(who.skip || 0, 1); }
+    }
+  }
+  function onEndTurnHazard() {
+    if (!player || !player.alive) return;
+    if (!(dungeonRun && dungeonRun.biome === "fungal")) return;
+    if (haz(player.x, player.y) === "spore") {
+      player.poison = Math.max(player.poison || 0, 2);
+      msg("Spores catch in your breath.", "#80c070");
+    }
+  }
+
+  const _after = afterPlayerTurn;
+  window.afterPlayerTurn = function () {
+    onEndTurnHazard();
+    _after();
+  };
+
+  const _act = actMonster;
+  window.actMonster = function (m, done) {
+    if (m && m.skip > 0) { m.skip--; done(); return; }
+    if (m && m.isBoss && m.pattern === "radiance" && m.alive) {
+      if (m.burn > 0) { m.burn--; const dmg = 2 + Math.floor(depth() / 4); m.hp -= dmg; addFloat(m.x + 0.5, m.y + 0.5, "" + dmg, "#ff8844", 1); if (m.hp <= 0) { killEnt(m, P_ENT); done(); return; } }
+      if (m.freeze > 0) { m.freeze--; addFloat(m.x + 0.5, m.y + 0.5, "frozen", "#a0d8ff", 1.2); done(); return; }
+      const d = dist(m.x, m.y, player.x, player.y), inSight = d <= 10 && los(m.x, m.y, player.x, player.y);
+      if (inSight && !m.seen) { m.seen = true; banner = { text: m.name + ", " + (m.title || "Champion"), sub: "Dungeon Boss", t: 0, color: m.color || "#f0c860", life: 2600 }; SFX.boss(); msg(m.intro, m.color || "#f0c860"); }
+      const hitP = (o) => { dealDamage(m, P_ENT, o || {}); done(); };
+      if (inSight) {
+        m.cd = (m.cd || 0) + 1;
+        if (m.cd % 3 === 0) {
+          msg("Lioren, the Lightwarden calls a shaft of dawn.", "#f0c860");
+          const lined = (m.x === player.x || m.y === player.y) && los(m.x, m.y, player.x, player.y) && d <= 6;
+          if (lined) { burst(m.x + 0.5, m.y + 0.5, 0.4, "#f0d080", 24); hitP({ power: 1.25 }); return; }
+          if (d <= 2) { burst(m.x + 0.5, m.y + 0.5, 0.25, "#f0d080", 16); hitP({ power: 1.15 }); return; }
+          done(); return;
+        }
+        if (d === 1) { hitP({ power: 1.05 }); return; }
+        const o = typeof stepToward === "function" ? stepToward(m, player.x, player.y) : null;
+        if (o && canWalk(m.x + o.dx, m.y + o.dy, m)) { m.x += o.dx; m.y += o.dy; }
+        done(); return;
+      }
+    }
+    const ox = m.x, oy = m.y;
+    _act(m, function () {
+      if (m.alive && (m.x !== ox || m.y !== oy)) onEnterHazard(m);
+      done();
+    });
+  };
+
+  /* tryWalk hook for player flood */
+  const _tryWalk = tryWalk;
+  window.tryWalk = function (dx, dy) {
+    const ox = player.x, oy = player.y;
+    const r = _tryWalk(dx, dy);
+    if (player.x !== ox || player.y !== oy) onEnterHazard({ isPlayer: true });
+    return r;
+  };
+
+  /* dawnward */
+  const _deal = dealDamage;
+  window.dealDamage = function (att, def, opts) {
+    opts = opts || {};
+    if (def && def.isPlayer && player && player.dawnWard) {
+      player.dawnWard = 0;
+      addFloat(player.x + 0.5, player.y + 0.5, "WARD", "#f0d080", 0.5);
+      msg("The dawn ward turns the blow.", "#f0d080");
+      SFX.bump();
+      return 0;
+    }
+    const dmg = _deal(att, def, opts);
+    if (att && att.isPlayer && dmg > 0 && stats().effect === "dawnward" && Math.random() < 0.25) {
+      if (player.poison || player.bleed || player.burn) {
+        player.poison = 0; player.bleed = 0; player.burn = 0;
+        msg("Dawn light burns the harm away.", "#f0d080");
+      } else {
+        player.dawnWard = 1;
+        msg("A dawn ward settles over you.", "#f0d080");
+      }
+    }
+    return dmg;
+  };
+
+  const _kill = killEnt;
+  window.killEnt = function (e, killer) {
+    const id = e && (e.type || e.id);
+    _kill(e, killer);
+    if (e && e.isBoss && e.storyBoss) {
+      const line = LAST_WORDS[id];
+      if (line) msg(line, e.color || "#ffd070");
+    }
+    if (e && e.isBoss && e.storyBoss) {
+      const id = e.type || e.id;
+      if (LORE_PAGES[id] && (world.lorePages || []).indexOf(id) < 0) {
+        world.lorePages = world.lorePages || [];
+        world.lorePages.push(id);
+        showLorePage(id, { unlock: true });
+      }
+    }
+    if (e && e.isBoss && !e.storyBoss && isDescentRun()) {
+      // keep stairs down AND exit portal (openExitAt already ran)
+      if (!stairs) {
+        const q = randomFloor(3, (x, y) => !(currentBoss && x === currentBoss.x && y === currentBoss.y));
+        if (q) { stairs = q; tiles[q.y][q.x] = T_STAIRS; }
+      }
+      banner = { text: "CHAMPION DEFEATED", sub: "Fine loot spills onto the stone. The way back is open, and the way down still waits.", t: 0, color: "#ffd070", life: 2400 };
+      msg("A way back to the road opens. The stairs still go down.", "#a0e0a0");
+      const ms = player.descentMilestones || (player.descentMilestones = []);
+      if ([5, 10, 20, 30].indexOf(floorNum) >= 0 && ms.indexOf(floorNum) < 0) {
+        ms.push(floorNum);
+        const q = randomFloor(2);
+        if (q) { dropItem(q.x, q.y, rollLoot(lootDepth(), 2)); dropItem(q.x, q.y, makePotion("heal")); }
+        banner = { text: "FLOOR " + floorNum, sub: "A mark worth keeping. The town will hear of this.", t: 0, color: "#ffe080", life: 2400 };
+      }
+    }
+    if (e && e.isBoss && !e.storyBoss && dungeonRun && dungeonRun.biome === "fungal") {
+      const spots = DIR.map(d => ({ x: e.x + d.x, y: e.y + d.y })).filter(p => tiles[p.y] && isWalkTile(tiles[p.y][p.x]));
+      if (spots[0]) dropItem(spots[0].x, spots[0].y, makePotion("antidote"));
+    }
+    // descent / biome loot depths for regular kills already used depth() inside _kill; re-drop is too late.
+  };
+
+  /* ---- pause N/6, deepest descent ---- */
+  const _togglePause = togglePause;
+  window.togglePause = function () {
+    _togglePause();
+    if (mode === "paused" && $("pause-info")) {
+      const n = (world.bossesBeaten || []).filter(id => STORY_BOSSES.indexOf(id) >= 0 || id === "boss6").length;
+      const denom = postStoryUnlocked() ? 6 : 5;
+      let html = $("pause-info").innerHTML;
+      html = html.replace(/Bosses fallen: \d+ \/ \d+/, "Bosses fallen: " + n + " / " + denom);
+      if (postStoryUnlocked() && html.indexOf("Bosses fallen") < 0) {
+        html = html.replace(/(<br><span style="color:#7a7088">)/, "<br>Bosses fallen: " + n + " / " + denom + "$1");
+      }
+      if ((player.bestDescentFloor || 0) > 0 && html.indexOf("Deepest descent") < 0) {
+        html = html.replace(/(<br><span style="color:#7a7088">)/, "<br>Deepest descent: floor " + player.bestDescentFloor + "$1");
+      }
+      $("pause-info").innerHTML = html;
+      const loreBtn = $("b-lore");
+      if (loreBtn) loreBtn.style.display = (world.lorePages && world.lorePages.length) ? "" : "none";
+    }
+  };
+
+  /* ---- saves ---- */
+  function ensureV44SaveFields() {
+    if (!player) return;
+    if (player.bestDescentFloor == null) player.bestDescentFloor = 0;
+    if (!player.descentMilestones) player.descentMilestones = [];
+    if (world && world.bestDescentFloor == null) world.bestDescentFloor = 0;
+    if (world && !world.lorePages) world.lorePages = [];
+    if (world && !world.scrapsFound) world.scrapsFound = [];
+  }
+  const _newPlayer = newPlayer;
+  window.newPlayer = function () {
+    const p = _newPlayer();
+    p.bestDescentFloor = 0;
+    p.descentMilestones = [];
+    p.dawnWard = 0;
+    return p;
+  };
+  const _applySave = applySave;
+  window.applySave = function (d) {
+    const r = _applySave(d);
+    ensureV44SaveFields();
+    const src = (d && d.p) || (d && d.player) || {};
+    player.bestDescentFloor = src.bestDescentFloor || 0;
+    player.descentMilestones = src.descentMilestones || [];
+    player.dawnWard = src.dawnWard || 0;
+    return r;
+  };
+
+  /* ---- music ---- */
+  if (typeof Music !== "undefined") {
+    const _keyFor = Music.keyFor;
+    Music.keyFor = function (area) {
+      if (area === "overworld" && postStoryUnlocked()) return "music_overworld_ashfall";
+      if (area === "dungeon:boss6" || area === "dungeon:sunspire") return "music_dungeon_sunspire";
+      if (area === "cave:drowned") return "music_cave_drowned";
+      if (area === "cave:fungal") return "music_cave_fungal";
+      if (area === "cave") return "music_cave";
+      if (isDescentRun() && dungeonRun && dungeonRun._tex && dungeonRun._tex.music) return "music_dungeon_" + dungeonRun._tex.music;
+      return _keyFor.call(this, area);
+    };
+  }
+  const _ambKey = typeof ambKeyFor === "function" ? ambKeyFor : null;
+  window.ambKeyFor = function (area) {
+    if (!area || area === "title") return null;
+    if (area === "overworld" && postStoryUnlocked()) return "amb_ashfall";
+    if (area === "dungeon:boss6" || area === "dungeon:sunspire") return "amb_sunspire";
+    if (area === "cave:drowned") return "amb_cave_drowned";
+    if (area === "cave:fungal") return "amb_cave_fungal";
+    if (_ambKey) return _ambKey(area);
+    if (area === "cave" || (area && area.indexOf("cave") === 0)) return "amb_cave";
+    if (area.indexOf("dungeon") === 0) return "amb_dungeon";
+    if (area === "town") return "amb_town";
+    if (area === "overworld") return "amb_overworld";
+    return null;
+  };
+
+  const _onEnterD = typeof onEnterDungeonV43 === "function" ? onEnterDungeonV43 : null;
+  window.onEnterDungeonV43 = function (spec) {
+    let area;
+    if (spec && spec.kind === "cave") {
+      area = spec.biome === "drowned" ? "cave:drowned" : spec.biome === "fungal" ? "cave:fungal" : "cave";
+    } else if (spec && spec.id === "boss6") area = "dungeon:boss6";
+    else if (spec && spec.kind === "descent") {
+      const t = descentThemeFor(floorNum);
+      area = "dungeon:" + t.music;
+    } else area = "dungeon:" + ((spec && spec.id) || "dungeon");
+    if (typeof Music !== "undefined") Music.setArea(area);
+  };
+
+  /* ---- M5 SFX ---- */
+  Object.assign(AUDIO_HOOKS, {
+    bump: ["bump_1", "bump_2"],
+    hurt: ["hurt_1", "hurt_2"],
+    die: ["die_1", "die_2"],
+    pickup: ["pickup_1", "pickup_2"],
+    rare: ["rare_1"],
+    gold: ["gold_1", "gold_2"],
+    potion: ["potion_1"],
+    stairs: ["stairs_1"],
+    boss: ["boss_1"],
+    levelup: ["levelup_1"],
+    gameover: ["gameover_1"],
+    ui: ["ui_1", "ui_2"],
+    equip: ["equip_1"],
+    magic: ["magic_1", "magic_2"],
+    freeze: ["freeze_1"],
+    charge: ["charge_1"],
+    drain: ["drain_1"],
+    open: ["open_1"],
+    unlockSnd: ["unlock_1"],
+    locked: ["locked_1", "locked_2"],
+    fire: ["fire_1", "fire_2"]
+  });
+  const _sfxFallback = {};
+  ["bump", "hurt", "die", "pickup", "rare", "gold", "potion", "stairs", "boss", "levelup", "gameover", "ui", "equip", "magic", "freeze", "charge", "drain", "open", "unlockSnd", "locked", "fire"].forEach(fn => {
+    _sfxFallback[fn] = SFX[fn];
+    SFX[fn] = function () {
+      const names = AUDIO_HOOKS[fn];
+      if (this.playBuf(names)) return;
+      if (names && this.ensureKey) names.forEach(n => this.ensureKey(n));
+      if (_sfxFallback[fn]) _sfxFallback[fn].call(this);
+    };
+  });
+  const _unlock = SFX.unlock;
+  SFX.unlock = function () {
+    const r = _unlock ? _unlock.call(this) : undefined;
+    const keys = [];
+    for (const k in AUDIO_HOOKS) (AUDIO_HOOKS[k] || []).forEach(n => keys.push(n));
+    keys.forEach(n => this.ensureKey && this.ensureKey(n));
+    return r;
+  };
+
+  /* ---- lore UI + scraps ---- */
+  function ensureV44Dom() {
+    if ($("ov-lore")) return;
+    const ov = document.createElement("div");
+    ov.className = "ov"; ov.id = "ov-lore";
+    ov.innerHTML = '<div class="panel" style="max-width:520px"><h2 id="lore-title">Lore</h2><div class="sub" id="lore-body" style="white-space:pre-wrap;text-align:left;max-height:50vh;overflow:auto"></div><div id="lore-nav" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"></div><button class="btn" id="b-lore-close">Close</button></div>';
+    document.body.appendChild(ov);
+    $("b-lore-close").addEventListener("click", () => { hideOverlaySafe("ov-lore"); if (mode === "paused") showOverlay("ov-pause"); });
+    const pause = $("ov-pause") && $("ov-pause").querySelector(".panel");
+    if (pause && !$("b-lore")) {
+      const b = document.createElement("button");
+      b.className = "btn"; b.id = "b-lore"; b.textContent = "Lore"; b.style.display = "none";
+      b.addEventListener("click", () => openLoreList());
+      const quit = $("b-quit");
+      if (quit) pause.insertBefore(b, quit);
+      else pause.appendChild(b);
+    }
+    const title = $("b-new") && $("b-new").parentElement;
+    if (title && !$("b-exit")) {
+      const ex = document.createElement("button");
+      ex.className = "btn"; ex.id = "b-exit"; ex.textContent = "Exit";
+      ex.style.display = "none";
+      title.appendChild(ex);
+    }
+    const ex = $("b-exit");
+    if (ex && !ex._v44Bound) {
+      ex._v44Bound = true;
+      ex.addEventListener("click", () => {
+        if (window.ashenDesktop && typeof window.ashenDesktop.quit === "function") window.ashenDesktop.quit();
+      });
+    }
+    refreshExitButton();
+  }
+  function refreshExitButton() {
+    const ex = $("b-exit");
+    if (!ex) return;
+    const desktop = !!(window.ashenDesktop && typeof window.ashenDesktop.quit === "function");
+    ex.style.display = desktop ? "" : "none";
+  }
+  window.refreshExitButton = refreshExitButton;
+
+  function showLorePage(id, opts) {
+    ensureV44Dom();
+    const page = LORE_PAGES[id] || (typeof id === "object" ? id : null);
+    if (!page) return;
+    $("lore-title").textContent = page.title;
+    $("lore-body").textContent = page.body;
+    $("lore-nav").innerHTML = "";
+    showOverlay("ov-lore");
+    if (opts && opts.unlock) msg("A lore page is yours: " + page.title + ".", "#e0d0a0");
+  }
+  function openLoreList() {
+    ensureV44Dom();
+    hideOverlaySafe("ov-pause");
+    const pages = (world.lorePages || []).map(id => ({ id, page: LORE_PAGES[id] })).filter(p => p.page);
+    const scraps = (world.scrapsFound || []).map(id => SCRAPS.find(s => s.id === id)).filter(Boolean);
+    $("lore-title").textContent = "Lore";
+    $("lore-body").textContent = pages.length || scraps.length ? "Choose a page or a found scrap." : "Nothing recorded yet.";
+    const nav = $("lore-nav");
+    nav.innerHTML = "";
+    pages.forEach(p => {
+      const b = document.createElement("button");
+      b.className = "btn small"; b.textContent = p.page.title;
+      b.addEventListener("click", () => showLorePage(p.id));
+      nav.appendChild(b);
+    });
+    scraps.forEach(s => {
+      const b = document.createElement("button");
+      b.className = "btn small"; b.textContent = s.title;
+      b.addEventListener("click", () => { $("lore-title").textContent = s.title; $("lore-body").textContent = s.body; });
+      nav.appendChild(b);
+    });
+    showOverlay("ov-lore");
+  }
+  window.showLorePage = showLorePage;
+  window.openLoreList = openLoreList;
+
+  function makeScrapItem(s) {
+    return { uid: newUid(), kind: "scrap", sub: s.id, qty: 1, rarity: "uncommon", name: s.title, desc: s.body, icon: "item_scroll", scrap: s.id };
+  }
+  function foundScrap(s) {
+    world.scrapsFound = world.scrapsFound || [];
+    if (world.scrapsFound.indexOf(s.id) >= 0) return;
+    world.scrapsFound.push(s.id);
+    showLorePage({ title: s.title, body: s.body });
+    msg("You find a note: " + s.title + ".", "#e0d0a0");
+  }
+
+  const _itemDesc = typeof itemDesc === "function" ? itemDesc : null;
+  if (_itemDesc) {
+    window.itemDesc = function (it) {
+      if (it && it.kind === "scrap") return it.desc || it.body || "";
+      if (it && it.effect === "dawnward") return RELICS.relic6.desc;
+      return _itemDesc(it);
+    };
+  }
+
+  function placeScrapNear(s, pred) {
+    if ((world.scrapsFound || []).indexOf(s.id) >= 0) return;
+    if (floorItems && floorItems.some(f => f.item && f.item.scrap === s.id)) return;
+    const q = randomFloor(2, pred);
+    if (q) dropItem(q.x, q.y, makeScrapItem(s));
+  }
+
+  function maybePlaceOverworldScraps() {
+    if (worldZone !== "overworld") return;
+    const map = {
+      mile: (x, y) => dist(x, y, 20, 26) <= 3,
+      ashkar_path: (x, y) => dist(x, y, 30, 32) <= 6 && dist(x, y, 30, 32) >= 2,
+      fork: (x, y) => dist(x, y, 20, 20) <= 4,
+      hollow_cart: (x, y) => dist(x, y, 12, 28) <= 5
+    };
+    SCRAPS.filter(s => s.zone === "overworld").forEach(s => placeScrapNear(s, map[s.near]));
+  }
+  function maybePlaceTownScraps() {
+    if (worldZone !== "town") return;
+    // placed from decorate hook
+  }
+  function maybePlaceDungeonScraps() {
+    if (!dungeonRun) return;
+    if (dungeonRun.kind === "cave") {
+      const want = [];
+      if (currentBoss && currentBoss.type === "goblin") want.push("LS-25");
+      if (currentBoss && currentBoss.type === "acolyte") want.push("LS-26");
+      want.push("LS-27");
+      SCRAPS.filter(s => want.indexOf(s.id) >= 0).forEach(s => {
+        if (s.id === "LS-27" && (world.scrapsFound || []).indexOf(s.id) >= 0) return;
+        if (s.id !== "LS-27" && want.indexOf(s.id) >= 0) placeScrapNear(s);
+        else if (s.id === "LS-27") placeScrapNear(s);
+      });
+      return;
+    }
+    SCRAPS.filter(s => s.zone === "dungeon" && s.dung === dungeonRun.id && s.floor === floorNum).forEach(s => placeScrapNear(s));
+  }
+
+  const _pickupAt = typeof pickupAt === "function" ? pickupAt : null;
+  if (_pickupAt) {
+    window.pickupAt = function (x, y) {
+      const f = (floorItems || []).find(it => it.x === x && it.y === y && it.item && it.item.kind === "scrap");
+      const r = _pickupAt(x, y);
+      if (f && f.item) foundScrap(SCRAPS.find(s => s.id === f.item.scrap) || { id: f.item.scrap, title: f.item.name, body: f.item.desc });
+      return r;
+    };
+  }
+
+  const _enterTown = enterTown;
+  window.enterTown = function (opts) {
+    resetHazards();
+    _enterTown(opts);
+    // town scraps as props near landmarks
+    const spots = {
+      fountain: { x: 16, y: 18 },
+      well: { x: 16, y: 18 },
+      south_gate: { x: 19, y: MH - 5 },
+      east: { x: 24, y: 18 },
+      north: { x: 19, y: 16 }
+    };
+    // well is often at a known tile; fountain too — v43 may have moved them. Fallback random.
+    SCRAPS.filter(s => s.zone === "town").forEach(s => {
+      if ((world.scrapsFound || []).indexOf(s.id) >= 0) return;
+      if (floorItems && floorItems.some(f => f.item && f.item.scrap === s.id)) return;
+      let x, y;
+      const sp = spots[s.near];
+      if (sp && canStand(sp.x, sp.y)) { x = sp.x; y = sp.y; }
+      else {
+        const q = randomFloor(1);
+        if (!q) return;
+        x = q.x; y = q.y;
+      }
+      // nudge off the exact well / start if occupied
+      if (occupied && occupied(x, y)) {
+        const q = randomFloor(2, (ax, ay) => dist(ax, ay, x, y) <= 3);
+        if (q) { x = q.x; y = q.y; }
+      }
+      dropItem(x, y, makeScrapItem(s));
+    });
+  };
+
+  /* ---- painted ashfall map ---- */
+  const _floorTexFor = floorTexFor;
+  window.floorTexFor = function (x, y) {
+    if (theme && theme.name === "Ashfall") {
+      const t = tiles[y][x];
+      if (t === T_WATER) return "ow_water";
+      if (t === T_PATH) return "ow_path_ashfall";
+      if (theme.townFloor && zone[y] && zone[y][x] === 2) return theme.townFloor;
+      return "ow_grass_ashfall";
+    }
+    return _floorTexFor(x, y);
+  };
+
+  /* buildOutdoor cliff texture when ashfall */
+  const _buildOutdoor = buildOutdoor;
+  window.buildOutdoor = function (th) {
+    if (th && th.name === "Ashfall") {
+      const _ow = TEX.ow_cliff;
+      if (TEX.ow_cliff_ashfall) TEX.ow_cliff = TEX.ow_cliff_ashfall;
+      try { _buildOutdoor(th); }
+      finally { if (_ow) TEX.ow_cliff = _ow; }
+      return;
+    }
+    _buildOutdoor(th);
+  };
+
+  const _owMap = overworldMapImage;
+  window.overworldMapImage = function () {
+    if (worldZone === "overworld" && postStoryUnlocked() && IMG.overworld_map_ashfall && IMG.overworld_map_ashfall.width)
+      return IMG.overworld_map_ashfall;
+    return _owMap();
+  };
+
+  if (typeof window !== "undefined" && window.__AD64) {
+    Object.assign(window.__AD64, {
+      floorSignature: typeof floorSignature === "function" ? floorSignature : null,
+      snapshotDungeonFloor: typeof snapshotDungeonFloor === "function" ? snapshotDungeonFloor : null,
+      postStoryUnlocked,
+      firstlight: () => RELICS.relic6,
+      lastWords: () => LAST_WORDS,
+      lorePages: () => LORE_PAGES,
+      scraps: () => SCRAPS,
+      refreshExitButton,
+      grantStoryBeaten: () => { world.bossesBeaten = ["morgana", "vesper", "hollow", "isolde", "ashkar"].slice(); },
+      startSunspire: () => { const d = dungeonDef("boss6"); enterDungeon({ kind: "boss", id: d.id, name: d.name, floors: d.floors, bossId: d.boss, baseTier: d.baseTier, themeIdx: d.themeIdx, returnAt: { x: 20, y: 37 }, returnFacing: 1 }); },
+      startDescent: () => startEndlessDescent({ x: 20, y: 4, y2: 5 })
+    });
+  }
+
+  /* ---- boot ---- */
+  function bootV44() {
+    ensureV44Dom();
+    refreshExitButton();
+    ensureV44SaveFields();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bootV44);
+  else bootV44();
+  setTimeout(bootV44, 0);
+})();
 
 /* __GAME_END__ */
 </script>

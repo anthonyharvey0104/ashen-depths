@@ -6,7 +6,7 @@
  * copy is kept as an offline fallback. Relative URLs resolve against this
  * script, so the app works at a GitHub Pages subpath as well as at a domain root.
  */
-const CACHE_NAME = 'ashen-depths-4418b82145f2';
+const CACHE_NAME = 'ashen-depths-6fa30839f535';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -35,7 +35,15 @@ const LARGE_URLS = [
   './assets/audio/v43/amb_cave.mp3',
   './assets/audio/v43/amb_dungeon.mp3',
   './assets/audio/v43/amb_overworld.mp3',
-  './assets/audio/v43/amb_town.mp3'
+  './assets/audio/v43/amb_town.mp3',
+  './assets/audio/v44/music_cave_drowned.mp3',
+  './assets/audio/v44/music_cave_fungal.mp3',
+  './assets/audio/v44/music_dungeon_sunspire.mp3',
+  './assets/audio/v44/music_overworld_ashfall.mp3',
+  './assets/audio/v44/amb_ashfall.mp3',
+  './assets/audio/v44/amb_cave_drowned.mp3',
+  './assets/audio/v44/amb_cave_fungal.mp3',
+  './assets/audio/v44/amb_sunspire.mp3'
 ];
 
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -95,12 +103,23 @@ self.addEventListener('install', function (event) {
 self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.open(CACHE_NAME).then(function (cache) {
-      return cacheLarge(cache).then(function (ok) {
-        // If a large file still couldn't be fetched, keep the previous version's copy for offline play.
-        return Promise.all(LARGE_URLS.map(function (url, i) {
-          if (ok[i]) return null;
-          return caches.match(url).then(function (old) { return old ? cache.put(url, old) : null; });
+      // Copy any still-missing large audio from a previous cache first (fast, local).
+      var copyOld = function () {
+        return Promise.all(LARGE_URLS.map(function (url) {
+          return cache.match(url).then(function (hit) {
+            if (hit) return true;
+            return caches.match(url).then(function (old) {
+              if (!old) return false;
+              return cache.put(url, old).then(function () { return true; });
+            });
+          });
         }));
+      };
+      return copyOld().then(function () {
+        // Then try the network, but never let a long fetch delay cache cleanup.
+        return withTimeout(cacheLarge(cache), 8000).catch(function () { return null; });
+      }).then(function () {
+        return copyOld();
       });
     }).then(function () {
       return caches.keys();
