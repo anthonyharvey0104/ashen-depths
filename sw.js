@@ -6,7 +6,7 @@
  * copy is kept as an offline fallback. Relative URLs resolve against this
  * script, so the app works at a GitHub Pages subpath as well as at a domain root.
  */
-const CACHE_NAME = 'ashen-depths-18f83098d67a';
+const CACHE_NAME = 'ashen-depths-c033eb0bed79';
 const PRECACHE_URLS = [
   './',
   './index.html',

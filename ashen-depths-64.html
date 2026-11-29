@@ -297,7 +297,7 @@ const SAVE_KEY = "ashenDepths64.save.v1";
 const SAVE_KEY_V2 = "ashenDepths64.save.v2";
 const SAVE_KEY_V3 = "ashenDepths64.save.v3";
 const SAVE_KEY_V1_BAK = "ashenDepths64.save.v1.bak";
-const GAME_VERSION = "1.8.1";
+const GAME_VERSION = "1.9";
 // WASD_STRAFE is flipped by 64/build.py: false for web/Android (A/D turn, Q/E strafe),
 // true for Windows (--layout windows: A/D strafe, Q/E turn, version 3.3).
 const WASD_STRAFE = false;
@@ -861,7 +861,7 @@ const ROLES = {
     "floor_crypt", "floor_manor", "floor_barrow", "floor_vault", "floor_pit",
     "wall_crypt", "wall_manor", "wall_barrow", "wall_vault", "wall_pit"],
   props: ["rubble", "dead_tree", "dead_tree_billboard", "well", "broken_fountain", "burnt_house_facade", "town_gate", "entrance_crypt", "entrance_manor", "entrance_barrow", "entrance_ice", "entrance_ember", "entrance_cave", "sealed_overlay"],
-  monsters: ["monster_slime", "monster_bat", "monster_goblin", "monster_skeleton", "monster_spider", "monster_acolyte"],
+  monsters: ["monster_slime", "monster_bat", "monster_goblin", "monster_skeleton", "monster_spider", "monster_acolyte", "monster_censer_monk", "monster_cairn_beetle", "monster_ember_moth", "monster_gravebloom", "monster_bloomling"],
   bosses: ["boss_morgana", "boss_vesper", "boss_hollow", "boss_isolde", "boss_ashkar",
     "miniboss_goblin_warchief", "miniboss_bone_knight", "miniboss_broodmother_spider", "miniboss_cult_hierophant", "miniboss_giant_slime_king"],
   icons: ["item_chest", "item_gold", "item_potion", "item_sword", "item_axe", "item_mace", "item_spear", "item_bow", "item_armor_leather", "item_armor_chain", "item_armor_plate", "item_shield", "item_ring", "item_amulet", "item_scroll", "item_key"],
@@ -2782,7 +2782,10 @@ function generateFloor() {
   const notBoss = (x, y) => !bossRoom || !(x >= bossRoom.x && x < bossRoom.x + bossRoom.w && y >= bossRoom.y && y < bossRoom.y + bossRoom.h);
   for (let i = 0; i < nMon; i++) {
     const q = randomFloor(7, notBoss);
-    if (q) spawnMonster(choice(types), q.x, q.y);
+    if (q) {
+      const typ = (typeof pickDungeonMonster === "function") ? pickDungeonMonster(types, q.x, q.y) : choice(types);
+      spawnMonster(typ, q.x, q.y);
+    }
   }
   // Packs of exactly 2, and only from depth 6 (never on Morgana). No pack of 3.
   if (D >= 6) {
@@ -2790,7 +2793,7 @@ function generateFloor() {
     for (let p = 0; p < nPacks; p++) {
       const q = randomFloor(8, notBoss);
       if (!q) continue;
-      const typ = choice(types);
+      const typ = (typeof packMonsterType === "function") ? packMonsterType(types) : choice(types);
       const spots = [{ x: q.x, y: q.y }];
       for (const d of DIR) { const x = q.x + d.x, y = q.y + d.y; if (inB(x, y) && tiles[y][x] === T_FLOOR && !occupied(x, y) && notBoss(x, y)) spots.push({ x, y }); }
       const n = Math.min(spots.length, 2);
@@ -2966,6 +2969,8 @@ function killEnt(e, killer) {
     openExitAt(e.x, e.y);
     msg("A way back to the road opens.", "#a0e0a0");
     saveGame();
+  } else if (e.noLoot) {
+    /* Bloomlings: 0 XP / 0 gold already applied; never drop loot. */
   } else if (e.elite) {
     dropItem(e.x, e.y, rollLoot(depth(), 1));
     if (Math.random() < 0.3) { const spots = DIR.map(d => ({ x: e.x + d.x, y: e.y + d.y })).filter(p => tiles[p.y] && isWalkTile(tiles[p.y][p.x]) && !occupied(p.x, p.y) && !floorItems.some(f => f.x === p.x && f.y === p.y)); if (spots[0]) dropItem(spots[0].x, spots[0].y, null, randi(8, 16) + depth()); }
@@ -3061,7 +3066,7 @@ function actMonster(m, done) {
   }
   if (d === 1) {
     if (!m.isBoss && m.windup) { m.windup = 0; msg(m.name + " brings down a heavy blow!", "#ffb080"); hitP({ power: 1.7 }); return; }
-    const canWind = !m.isBoss && (m.ai === "chase" || (m.elite && m.ai !== "ranged"));
+    const canWind = !m.isBoss && (m.ai === "chase" || m.armored || (m.elite && m.ai !== "ranged" && m.ai !== "kite" && m.ai !== "support" && m.ai !== "spawner"));
     if (canWind && Math.random() < (m.elite ? 0.4 : 0.25)) { m.windup = 1; addFloat(m.x + 0.5, m.y + 0.5, "!", "#ffb070", 1.2); msg(m.name + " rears back for a heavy blow!", "#ffb080"); done(); return; }
     hitP(); if (m.ai === "web" && Math.random() < 0.28) { player.skip = Math.max(player.skip, 1); msg("Sticky webs catch your feet!", "#c0a080"); } return;
   }
@@ -3818,10 +3823,13 @@ function refreshTitle() {
   if (typeof refreshTitleV43 === "function") refreshTitleV43(sv);
 }
 function goTitle() { cancelDeadOverlayTimer();  if (galleryOpen) { galleryOpen = false; galleryViewer = false; revokeGalleryBlobs(); } mode = "title"; closeMap(true); hideOverlays(); setupTitleScene(); refreshTitle(); applyTitleArt(); showOverlay("ov-title"); resize(); if (SFX.ctx) SFX.wantTheme(); if (typeof onGoTitleV43 === "function") onGoTitleV43(); }
-function startNew() {
+function startNew(opts) {
+  opts = opts || {};
   cancelDeadOverlayTimer();
   SFX.fadeThemeOut();
-  wipeSave(); resetWorld(); player = newPlayer(); msgs = []; hideOverlays(); mode = "play"; resize();
+  wipeSave(); resetWorld(); player = newPlayer();
+  if (typeof applyHeroIdentity === "function") applyHeroIdentity(player, opts);
+  msgs = []; hideOverlays(); mode = "play"; resize();
   enterTown({ sub: "Nothing lives here now. The south gate leads to the road." }); fadeIn = 1;
   banner = { text: "ASHEN DEPTHS", sub: "Dawnhollow. A road waits beyond the south gate.", t: 0, color: "#ffc070", life: 2400 };
   msg(SHOW_TOUCH ? "Use ▲\uFE0E to advance, ↺ ↻ to turn. The south gate leads to the road. Tap the map to enlarge it." : KL("KeyW") + " or ↑ to advance, " + (WASD_STRAFE ? KL("KeyQ") + "/" + KL("KeyE") : KL("KeyA") + "/" + KL("KeyD")) + " to turn. The south gate leads out. " + KL("KeyN") + " opens the map.", "#c8c0e0");
@@ -4158,7 +4166,7 @@ function onKey(e) {
   if ($("confirm").classList.contains("show")) { if (code === "Escape") $("b-confirm-no").click(); else if (code === "Enter") $("b-confirm-yes").click(); e.preventDefault(); return; }
   if (code === "KeyM" || k === "m") { setMuted(!SFX.muted); e.preventDefault(); return; }
   if (galleryOpen || galleryViewer) { galleryKey(code); e.preventDefault(); return; }
-  if (mode === "title") { if (code === "Enter" || code === "Space") { readSave() ? continueGame() : startNew(); e.preventDefault(); } else if (code === "KeyN" || k === "n") $("b-new").click(); return; }
+  if (mode === "title") { if ($("ov-hero-create") && $("ov-hero-create").classList.contains("show")) { if (code === "Enter") { if (typeof confirmHeroCreate === "function") confirmHeroCreate(); e.preventDefault(); } else if (code === "Escape") { if (typeof cancelHeroCreate === "function") cancelHeroCreate(); e.preventDefault(); } return; } if (code === "Enter" || code === "Space") { readSave() ? continueGame() : (typeof requestNewGame === "function" ? requestNewGame() : startNew()); e.preventDefault(); } else if (code === "KeyN" || k === "n") $("b-new").click(); return; }
   if (mode === "dead") { if ((code === "Enter" || code === "Space") && $("ov-dead").classList.contains("show")) { riseAgain(); e.preventDefault(); } return; }
   if (mode === "inv") { if (code === "KeyI" || k === "i" || code === "Escape") closeInv(); else invKey(code, k); e.preventDefault(); return; }
   if (mapOpen && (code === "KeyN" || k === "n" || code === "Tab" || code === "Escape" || code === "KeyM" && false)) { closeMap(); e.preventDefault(); return; }
@@ -4194,8 +4202,8 @@ function bindInput() {
   if ($("ov-map")) $("ov-map").addEventListener("click", e => { if (e.target && e.target.id === "ov-map") closeMap(); });
   bindGallery();
   $("b-continue").addEventListener("click", continueGame);
-  $("b-new").addEventListener("click", () => { if (readSave()) showOverlay("confirm"); else startNew(); });
-  $("b-confirm-yes").addEventListener("click", startNew);
+  $("b-new").addEventListener("click", () => { if (readSave()) showOverlay("confirm"); else if (typeof requestNewGame === "function") requestNewGame(); else startNew(); });
+  $("b-confirm-yes").addEventListener("click", () => { if (typeof requestNewGame === "function") requestNewGame(); else startNew(); });
   $("b-confirm-no").addEventListener("click", () => { showOverlay("ov-title"); });
   $("b-resume").addEventListener("click", togglePause);
   $("b-pinv").addEventListener("click", () => { mode = "play"; hideOverlays(); openInv(); });
@@ -4745,6 +4753,8 @@ function assignHeroRetirement(p, opts) {
   p.purseSpent = 0;
   p.borrowedRelicId = null;
   p.name = p.name || "Torchbearer";
+  if (typeof normalizeHeroPortrait === "function") p.portraitId = normalizeHeroPortrait(p.portraitId);
+  else p.portraitId = p.portraitId || "portrait_01";
   return p;
 }
 function migrateRetirementSave(d) {
@@ -4766,6 +4776,16 @@ function migrateRetirementSave(d) {
   if (p.purseSpent == null) p.purseSpent = 0;
   if (p.borrowedRelicId == null) p.borrowedRelicId = null;
   if (!p.name) p.name = "Torchbearer";
+  if (!p.portraitId) p.portraitId = "portrait_01";
+  if (typeof normalizeHeroPortrait === "function") p.portraitId = normalizeHeroPortrait(p.portraitId);
+  if (Array.isArray(d.world.retired)) {
+    d.world.retired.forEach(r => {
+      if (!r) return;
+      if (!r.name) r.name = "Torchbearer";
+      if (!r.portraitId) r.portraitId = "portrait_01";
+      if (typeof normalizeHeroPortrait === "function") r.portraitId = normalizeHeroPortrait(r.portraitId);
+    });
+  }
   d.v = 3;
   return d;
 }
@@ -4781,6 +4801,9 @@ function attachRetirementSave(payload) {
   p.purseSpent = player.purseSpent || 0;
   p.borrowedRelicId = player.borrowedRelicId || null;
   p.name = player.name || "Torchbearer";
+  p.portraitId = (typeof normalizeHeroPortrait === "function")
+    ? normalizeHeroPortrait(player.portraitId)
+    : (player.portraitId || "portrait_01");
   initRetirementWorld(world);
   payload.world.retired = (world.retired || []).map(r => Object.assign({}, r));
   payload.world.rebuildStage = world.rebuildStage || 0;
@@ -4803,6 +4826,9 @@ function applyRetirementPlayer(p) {
   player.purseSpent = p.purseSpent || 0;
   player.borrowedRelicId = p.borrowedRelicId || null;
   if (p.name) player.name = p.name;
+  else if (!player.name) player.name = "Torchbearer";
+  if (typeof normalizeHeroPortrait === "function") player.portraitId = normalizeHeroPortrait(p.portraitId || player.portraitId);
+  else player.portraitId = p.portraitId || player.portraitId || "portrait_01";
 }
 function applyRetirementWorld(d) {
   initRetirementWorld(world);
@@ -4865,6 +4891,18 @@ function ensureV43Dom() {
 #ov-talk .panel,#ov-retire-confirm .panel,#ov-shop .panel,#ov-gallery-unlock .panel{max-width:520px;width:min(92vw,520px)}
 #ov-shop .panel{max-width:560px}
 #ov-talk .choices,#ov-retire-confirm .choices,#ov-shop .choices{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+#shop-sell-list{max-height:min(38vh,280px);overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin:8px 0;-webkit-overflow-scrolling:touch}
+#shop-sell-list .sell-item{text-align:left;width:100%}
+#shop-sell-list .sell-item.selected{outline:2px solid #ffe080;background:rgba(255,224,128,.15)}
+#shop-sell-total{color:#ffe080;margin:4px 0 8px;font-size:14px}
+#shop-sell-note{color:#c8d0e8;font-size:13px;margin:4px 0}
+#b-sell-confirm:disabled{opacity:.45}
+#ov-shop.sell-open .panel{max-height:100%;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden}
+#ov-shop.sell-open #shop-title,#ov-shop.sell-open .shop-sell-note,#ov-shop.sell-open #shop-sell-total,#ov-shop.sell-open #b-sell-confirm,#ov-shop.sell-open #b-sell-cancel{flex:0 0 auto}
+#ov-shop.sell-open #shop-body,#ov-shop.sell-open #b-shop-close{display:none}
+#ov-shop.sell-open #shop-choices{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;margin-top:8px}
+#ov-shop.sell-open #shop-sell-list{flex:1 1 auto;min-height:72px;max-height:none;overflow-y:auto}
+@media (max-height:500px){#ov-shop.sell-open .panel{padding:8px 14px}#ov-shop.sell-open #b-sell-confirm,#ov-shop.sell-open #b-sell-cancel{padding:8px 10px;margin:4px auto;font-size:16px}#ov-shop.sell-open #shop-sell-total{margin:2px 0 4px}}
 #fairy-layer{position:fixed;inset:0;pointer-events:none;z-index:90}
 #b-gallery[disabled],#b-gallery.locked{opacity:.45;filter:grayscale(.4)}
 #fx-row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
@@ -5002,11 +5040,21 @@ function showRetireConfirm() {
   ensureV43Dom();
   const relics = collectStoryRelics(player);
   const relicLine = relics.length ? relics.map(it => it.name).join(", ") : "None (the Reliquary stays as it is)";
-  $("retire-confirm-body").innerHTML =
-    `<b>${player.name || "Torchbearer"}</b> · Level ${player.level}<br>` +
-    `HP ${player.hp}/${maxHp()} · ATK ${stats().atk} · DEF ${stats().def}<br>` +
-    `Gold going to the Town Purse: <b>${player.gold}</b><br>` +
-    `Relics kept in the Reliquary: ${relicLine}`;
+  const body = $("retire-confirm-body");
+  body.textContent = "";
+  const nameEl = document.createElement("b");
+  nameEl.textContent = player.name || "Torchbearer";
+  body.appendChild(nameEl);
+  body.appendChild(document.createTextNode(" · Level " + player.level));
+  body.appendChild(document.createElement("br"));
+  body.appendChild(document.createTextNode("HP " + player.hp + "/" + maxHp() + " · ATK " + stats().atk + " · DEF " + stats().def));
+  body.appendChild(document.createElement("br"));
+  body.appendChild(document.createTextNode("Gold going to the Town Purse: "));
+  const goldEl = document.createElement("b");
+  goldEl.textContent = String(player.gold);
+  body.appendChild(goldEl);
+  body.appendChild(document.createElement("br"));
+  body.appendChild(document.createTextNode("Relics kept in the Reliquary: " + relicLine));
   showOverlay("ov-retire-confirm");
 }
 
@@ -5180,7 +5228,8 @@ function renderShop(body, lines, allowSell) {
   });
   if (allowSell) {
     const b = document.createElement("button"); b.className = "btn";
-    b.textContent = "Sell a non-relic item";
+    b.id = "b-shop-sell";
+    b.textContent = "Sell items…";
     b.addEventListener("click", () => shopSell());
     box.appendChild(b);
   }
@@ -5333,13 +5382,13 @@ function decorateTownV43() {
   }
   if (stage >= 1) {
     // Bram at the gate
-    addProp(18, MH - 4, "rubble", { block: true, w: 0.35, h: 0.70, npc: "bram" });
+    addProp(18, MH - 4, "rubble", { block: true, w: 0.35 * 1.5, h: 0.70, npc: "bram" });
   }
   if (stage >= 3 && !classRetired("merchant")) {
     addProp(20, 20, "rubble", { block: true, w: 0.9, h: 1.0, stall: true, npc: "bram" });
   }
   if (stage >= 4 && (world.bossesBeaten || []).indexOf("morgana") >= 0) {
-    addProp(18, 17, "rubble", { block: true, w: 0.35, h: 0.75, npc: "calden" });
+    addProp(18, 17, "rubble", { block: true, w: 0.35 * 1.5, h: 0.75, npc: "calden" });
   }
   // Greybox lights: a few glow sprites for inhabited stages
   if (stage >= 1 && typeof makeSprite === "function") {
@@ -5642,6 +5691,9 @@ function preloadV43Art() {
     "shimmer_s_8", "shimmer_m_12", "shimmer_l_16", "shimmer_mote_16",
     "unlock_bg_1920x1080", "unlock_bg_1080x1920", "title_unlocked_art_gallery", "title_unlocked_art_gallery_1line",
     "npc_elda", "npc_bram", "npc_calden", "portrait_elda", "portrait_bram", "portrait_calden",
+    "portrait_01", "portrait_02", "portrait_03", "portrait_04", "portrait_05", "portrait_06", "portrait_07", "portrait_08",
+    "npc_blacksmith", "npc_weaponsmith", "npc_baker", "npc_apothecary", "npc_innkeeper", "npc_merchant", "npc_carpenter", "npc_armorer", "npc_scribe", "npc_herbalist", "npc_bard",
+    "portrait_blacksmith", "portrait_weaponsmith", "portrait_baker", "portrait_apothecary", "portrait_innkeeper", "portrait_merchant", "portrait_carpenter", "portrait_armorer", "portrait_scribe", "portrait_herbalist", "portrait_bard",
     "facade_stage1", "facade_stage2", "facade_stage3", "facade_stage4", "facade_stage5", "facade_stage6",
     "town_wall_patched", "town_wall_restored", "town_wall_window_lit", "town_wall_window_boarded",
     "town_wall_patched_window_lit", "town_wall_restored_window_lit", "town_ground_swept",
@@ -6162,20 +6214,30 @@ function talkCalden() {
   showTalk("Sister Calden", line, [{ label: "Leave", fn: null }], "calden");
   return true;
 }
-function showTalk(title, body, choices, portraitId) {
+function showTalk(title, body, choices, portraitId, opts) {
   ensureV43Dom();
+  opts = opts || {};
   $("talk-title").textContent = title;
-  const portSrc = (ART_EMBED && ART_EMBED["portrait_" + portraitId]) || "";
+  const stem = opts.portraitStem || (portraitId ? (String(portraitId).indexOf("portrait_") === 0 ? portraitId : "portrait_" + portraitId) : "");
+  const portSrc = artSrc(stem) || (ART_EMBED && ART_EMBED[stem]) || "";
   $("talk-body").innerHTML = (portSrc ? '<div class="talk-row"><div class="talk-port"></div>' : "") + "<div>" + body + "</div>" + (portSrc ? "</div>" : "");
   const holder = $("talk-body").querySelector(".talk-port");
   if (holder && portSrc) {
     const i = document.createElement("img");
-    const im = fxImg("portrait_" + portraitId);
-    i.src = (im && im.src) || portSrc;
+    i.src = portSrc;
     i.alt = title;
-    i.className = "talk-portrait";
+    i.className = "talk-portrait" + (opts.smooth ? " smooth" : "");
     holder.appendChild(i);
-    loadStem("portrait_" + portraitId, { noTex: true });
+    if (stem) loadStem(stem, { noTex: true });
+    const insetId = opts.insetPortraitId ? normalizeHeroPortrait(opts.insetPortraitId) : null;
+    if (insetId) {
+      const inset = document.createElement("img");
+      inset.className = "talk-portrait-inset smooth";
+      inset.alt = "Their adventuring face";
+      inset.src = heroPortraitSrc(insetId);
+      holder.appendChild(inset);
+      loadStem(insetId, { noTex: true });
+    }
   }
   const box = $("talk-choices"); box.innerHTML = "";
   (choices || [{ label: "Leave", fn: null }]).forEach(ch => {
@@ -6196,27 +6258,57 @@ function showRetireConfirm() {
   if (titleEl) { titleEl.id = "retire-confirm-title"; titleEl.textContent = RT("retire.confirm.title"); }
   $("b-retire-yes").textContent = RT("retire.confirm.btn.yes");
   $("b-retire-no").textContent = RT("retire.confirm.btn.cancel");
-  const relicBlock = relics.length
-    ? (RT("retire.confirm.relics_header") + "<ul>" + relics.map(it => "<li>" + it.name + "</li>").join("") + "</ul>")
-    : RT("retire.confirm.relics_none");
   const frameSrc = (ART_EMBED && ART_EMBED.frame_retiring_hero) || "";
-  const heroSrc = (ART_EMBED && ART_EMBED.portrait_hero_retiring) || "";
-  $("retire-confirm-body").innerHTML =
-    '<div class="retire-confirm-grid">' +
-      '<div class="retire-frame-wrap"><img class="retire-hero" alt=""><img class="retire-frame" alt=""></div>' +
-      "<div>" +
-        "<p>" + RT("retire.confirm.lead") + "</p>" +
-        "<p>" + RT("retire.confirm.stats", { name: player.name || "Torchbearer", level: player.level, atk: S.atk, def: S.def, hp: player.hp, maxHp: maxHp() }) + "</p>" +
-        "<p>" + RT("retire.confirm.gold", { gold: player.gold }) + "</p>" +
-        "<p>" + relicBlock + "</p>" +
-        "<p>" + RT("retire.confirm.gear_note") + "</p>" +
-        "<p>" + RT("retire.confirm.starter_note") + "</p>" +
-      "</div></div>";
-  const fr = $("retire-confirm-body").querySelector(".retire-frame");
-  const hr = $("retire-confirm-body").querySelector(".retire-hero");
+  const heroStem = (player && player.portraitId) ? normalizeHeroPortrait(player.portraitId) : "portrait_hero_retiring";
+  const heroSrc = heroPortraitSrc(heroStem) || (ART_EMBED && ART_EMBED.portrait_hero_retiring) || "";
+  const body = $("retire-confirm-body");
+  body.textContent = "";
+  const grid = document.createElement("div");
+  grid.className = "retire-confirm-grid";
+  const frameWrap = document.createElement("div");
+  frameWrap.className = "retire-frame-wrap";
+  const hr = document.createElement("img");
+  hr.className = "retire-hero";
+  hr.alt = "";
+  const fr = document.createElement("img");
+  fr.className = "retire-frame";
+  fr.alt = "";
+  frameWrap.appendChild(hr);
+  frameWrap.appendChild(fr);
+  const col = document.createElement("div");
+  function addTextP(text) {
+    const p = document.createElement("p");
+    p.textContent = text;
+    col.appendChild(p);
+    return p;
+  }
+  addTextP(RT("retire.confirm.lead"));
+  addTextP(RT("retire.confirm.stats", { name: player.name || "Torchbearer", level: player.level, atk: S.atk, def: S.def, hp: player.hp, maxHp: maxHp() }));
+  addTextP(RT("retire.confirm.gold", { gold: player.gold }));
+  if (relics.length) {
+    const p = document.createElement("p");
+    p.appendChild(document.createTextNode(RT("retire.confirm.relics_header")));
+    const ul = document.createElement("ul");
+    relics.forEach(it => {
+      const li = document.createElement("li");
+      li.textContent = it.name || "";
+      ul.appendChild(li);
+    });
+    p.appendChild(ul);
+    col.appendChild(p);
+  } else {
+    addTextP(RT("retire.confirm.relics_none"));
+  }
+  addTextP(RT("retire.confirm.gear_note"));
+  addTextP(RT("retire.confirm.starter_note"));
+  grid.appendChild(frameWrap);
+  grid.appendChild(col);
+  body.appendChild(grid);
   if (fr && frameSrc) fr.src = (fxImg("frame_retiring_hero") && fxImg("frame_retiring_hero").src) || frameSrc;
-  if (hr && heroSrc) hr.src = (fxImg("portrait_hero_retiring") && fxImg("portrait_hero_retiring").src) || heroSrc;
-  loadStem("frame_retiring_hero", { noTex: true }); loadStem("portrait_hero_retiring", { noTex: true });
+  if (hr && heroSrc) { hr.src = heroSrc; hr.classList.add("smooth"); }
+  loadStem("frame_retiring_hero", { noTex: true });
+  if (heroStem) loadStem(heroStem, { noTex: true });
+  loadStem("portrait_hero_retiring", { noTex: true });
   showOverlay("ov-retire-confirm");
 }
 
@@ -6310,6 +6402,7 @@ function finishRetirementCeremony() {
   world.retired = world.retired || [];
   world.retired.push({
     id: "r" + Date.now(), classId: classId, name: player.name || "Torchbearer",
+    portraitId: normalizeHeroPortrait(player.portraitId),
     level: player.level, bossesAtRetire: (world.bossesBeaten || []).slice(),
     kills: player.kills || 0, retiredAt: Date.now()
   });
@@ -6336,6 +6429,13 @@ function finishRetirementCeremony() {
   enterTown({ at: TOWN_START, facing: TOWN_FACE, sub: RT("ceremony.new_hero") });
   if (first) unlockGallery({ ceremony: true });
   saveGame();
+  const unlockOpen = first && $("ov-gallery-unlock") && $("ov-gallery-unlock").classList.contains("show");
+  if (unlockOpen) {
+    _pendingHeroCreate = { afterRetire: true, firstGallery: true };
+    bindHeroCreateAfterUnlock();
+  } else {
+    openHeroCreate({ afterRetire: true, firstGallery: first });
+  }
 }
 
 function shopGiveFromStock(entry) {
@@ -6359,6 +6459,8 @@ function shopGiveFromStock(entry) {
 
 function openClassShop(classId) {
   ensureV43Dom();
+  const ov = $("ov-shop");
+  if (ov) ov.classList.remove("sell-open");
   const name = shopNameOf(classId);
   const t = tBosses();
   $("shop-title").textContent = name;
@@ -6424,14 +6526,117 @@ function shopLoaf() {
   heal(Math.ceil(maxHp() * 0.08));
   msg("The loaf steadies you for this run.", "#e8d0a0"); return true;
 }
-function shopSell() {
-  const equippedW = player.equip && player.equip.weapon;
-  const it = (player.inv || []).find(x => x && !x.relic && x !== equippedW);
-  if (!it) { msg("Nothing safe to sell (relics stay unsellable).", "#c8d0e8"); return; }
-  const val = typeof sellPrice === "function" ? sellPrice(it) : Math.max(1, Math.floor((typeof itemValue === "function" ? itemValue(it) : 8) * 0.35));
-  const i = player.inv.indexOf(it); if (i >= 0) player.inv.splice(i, 1);
-  player.gold += val; msg("Sold " + it.name + " for " + val + " gold.", "#ffe080");
+function sellUnitPrice(it) {
+  const unit = it && it.qty != null ? Object.assign({}, it, { qty: 1 }) : it;
+  return typeof sellPrice === "function" ? sellPrice(unit) : Math.max(1, Math.floor((typeof itemValue === "function" ? itemValue(unit) : 8) * 0.35));
 }
+function sellPriceOf(it) {
+  const qty = Math.max(1, (it && it.qty) || 1);
+  return sellUnitPrice(it) * qty;
+}
+function sellableInvItems() {
+  const equippedW = player.equip && player.equip.weapon;
+  return (player.inv || []).filter(x => x && !x.relic && x !== equippedW);
+}
+function sellItemLabel(it) {
+  const qty = Math.max(1, (it && it.qty) || 1);
+  const total = sellPriceOf(it);
+  const name = (it && it.name) ? it.name : "Item";
+  if (qty > 1) return name + " x" + qty + " = " + total + "g";
+  return name + " — " + total + "g";
+}
+function openSellPicker() {
+  const items = sellableInvItems();
+  if (!items.length) {
+    msg("Nothing safe to sell (relics stay unsellable).", "#c8d0e8");
+    return;
+  }
+  const selected = new Set();
+  const box = $("shop-choices");
+  const ov = $("ov-shop");
+  if (ov) ov.classList.add("sell-open");
+  box.innerHTML = "";
+  const note = document.createElement("div");
+  note.className = "shop-sell-note";
+  note.textContent = "Tap items to sell. Relics stay unsellable.";
+  box.appendChild(note);
+  const list = document.createElement("div");
+  list.id = "shop-sell-list";
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-label", "Items to sell");
+  items.forEach(it => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn sell-item";
+    if (it.uid) b.dataset.uid = it.uid;
+    b.setAttribute("aria-pressed", "false");
+    b.textContent = sellItemLabel(it);
+    b.addEventListener("click", () => {
+      if (selected.has(it)) {
+        selected.delete(it);
+        b.classList.remove("selected");
+        b.setAttribute("aria-pressed", "false");
+      } else {
+        selected.add(it);
+        b.classList.add("selected");
+        b.setAttribute("aria-pressed", "true");
+      }
+      updateTotal();
+    });
+    list.appendChild(b);
+  });
+  box.appendChild(list);
+  const totalLine = document.createElement("div");
+  totalLine.id = "shop-sell-total";
+  totalLine.className = "shop-sell-total";
+  const confirm = document.createElement("button");
+  confirm.className = "btn";
+  confirm.id = "b-sell-confirm";
+  confirm.type = "button";
+  const cancel = document.createElement("button");
+  cancel.className = "btn";
+  cancel.id = "b-sell-cancel";
+  cancel.type = "button";
+  cancel.textContent = "Cancel";
+  cancel.addEventListener("click", () => { if (typeof openRefreshShop === "function") openRefreshShop(); });
+  function updateTotal() {
+    let n = 0, gold = 0;
+    selected.forEach(it => { n++; gold += sellPriceOf(it); });
+    totalLine.textContent = n ? ("Selected: " + n + " item" + (n === 1 ? "" : "s") + " · " + gold + "g") : "Selected: 0g";
+    confirm.disabled = n === 0;
+    confirm.textContent = n ? ("Sell selected — " + gold + "g") : "Sell selected";
+  }
+  confirm.addEventListener("click", () => confirmSell(Array.from(selected)));
+  box.appendChild(totalLine);
+  box.appendChild(confirm);
+  box.appendChild(cancel);
+  updateTotal();
+}
+function confirmSell(items) {
+  if (!items || !items.length) { msg("Pick something to sell first.", "#c8d0e8"); return; }
+  let gold = 0, names = [];
+  for (const it of items) {
+    if (!it || it.relic) continue;
+    const i = (player.inv || []).indexOf(it);
+    if (i < 0) continue;
+    const val = sellPriceOf(it);
+    player.inv.splice(i, 1);
+    gold += val;
+    names.push(it.name + (it.qty > 1 ? (" x" + it.qty) : ""));
+  }
+  if (!names.length) {
+    msg("Nothing safe to sell (relics stay unsellable).", "#c8d0e8");
+    if (typeof openRefreshShop === "function") openRefreshShop();
+    return;
+  }
+  player.gold += gold;
+  msg(names.length === 1
+    ? ("Sold " + names[0] + " for " + gold + " gold.")
+    : ("Sold " + names.length + " items for " + gold + " gold."), "#ffe080");
+  if (typeof saveGame === "function") saveGame();
+  if (typeof openRefreshShop === "function") openRefreshShop();
+}
+function shopSell() { openSellPicker(); }
 function shopChalk() {
   if (worldZone !== "dungeon" || typeof explored === "undefined" || !explored) {
     msg("The chalk is for the halls below.", "#c8d0e8"); return false;
@@ -6505,37 +6710,45 @@ function decorateTownV43() {
     props = props.filter(p => !(p.role === "rubble" && p.x >= 13 && p.x <= 26 && p.y >= 14 && p.y <= 24));
   }
   if (!(props || []).some(p => p.reliquary)) addProp(21, 18, "item_chest", { block: true, w: 0.7, h: 0.7, reliquary: true });
-  if (!(props || []).some(p => p.npc === "elda" && p.role !== "well")) {
-    const erole = (IMG.npc_elda || (ART_EMBED && ART_EMBED.npc_elda)) ? "npc_elda" : "well";
-    addProp(15, 18, erole, { block: true, w: 0.35, h: 0.78, npc: "elda" });
+  {
+    const eldaSz = { w: 0.35 * 1.5, h: 0.78 };
+    const eldaBody = (props || []).find(p => p.npc === "elda" && p.role !== "well");
+    if (eldaBody) { eldaBody.w = eldaSz.w; eldaBody.h = eldaSz.h; }
+    else {
+      const erole = (IMG.npc_elda || (ART_EMBED && ART_EMBED.npc_elda)) ? "npc_elda" : "well";
+      addProp(15, 18, erole, { block: true, w: eldaSz.w, h: eldaSz.h, npc: "elda" });
+    }
   }
-  const shopSpots = [[15, 16], [17, 16], [22, 16], [24, 16], [15, 22], [17, 22], [22, 22], [24, 22], [13, 19], [25, 19], [20, 16]];
-  let si = 0;
-  for (const r of (world.retired || [])) {
-    if (!r.classId) continue;
-    if (r.classId === "bard" && stage >= 4) continue;
-    const spot = shopSpots[si++ % shopSpots.length];
-    const role = (ART_EMBED && ART_EMBED.lantern_post) || IMG.lantern_post ? "lantern_post" : "item_chest";
-    addProp(spot[0], spot[1], role, { block: true, w: 0.55, h: 1.3, shop: r.classId, npc: r.classId });
-  }
+  const usedSpots = {};
+  for (const r of (world.retired || [])) placeRetiredVillager(r, usedSpots);
   if (stage >= 1) {
-    addProp(18, MH - 4, (IMG.npc_bram || (ART_EMBED && ART_EMBED.npc_bram)) ? "npc_bram" : "rubble", { block: true, w: 0.38, h: 0.78, npc: "bram" });
+    const bramSz = { w: 0.38 * 1.5, h: 0.78 };
+    const bramBody = (props || []).find(p => p.npc === "bram" && !p.stall);
+    if (bramBody) { bramBody.w = bramSz.w; bramBody.h = bramSz.h; }
+    else addProp(18, MH - 4, (IMG.npc_bram || (ART_EMBED && ART_EMBED.npc_bram)) ? "npc_bram" : "rubble", { block: true, w: bramSz.w, h: bramSz.h, npc: "bram" });
   }
   if (stage >= 3 && !classRetired("merchant")) {
     addProp(20, 20, (IMG.bram_stall || (ART_EMBED && ART_EMBED.bram_stall)) ? "bram_stall" : "rubble", { block: true, w: 1.0, h: 1.15, stall: true, npc: "bram" });
   }
   if (stage >= 4 && (world.bossesBeaten || []).indexOf("morgana") >= 0) {
-    addProp(18, 17, (IMG.npc_calden || (ART_EMBED && ART_EMBED.npc_calden)) ? "npc_calden" : "rubble", { block: true, w: 0.38, h: 0.80, npc: "calden" });
+    const caldenSz = { w: 0.38 * 1.5, h: 0.80 };
+    const caldenBody = (props || []).find(p => p.npc === "calden");
+    if (caldenBody) { caldenBody.w = caldenSz.w; caldenBody.h = caldenSz.h; }
+    else addProp(18, 17, (IMG.npc_calden || (ART_EMBED && ART_EMBED.npc_calden)) ? "npc_calden" : "rubble", { block: true, w: caldenSz.w, h: caldenSz.h, npc: "calden" });
   }
   if (stage >= 4 && (IMG.garden_patch || (ART_EMBED && ART_EMBED.garden_patch))) addProp(23, 18, "garden_patch", { block: false, w: 0.9, h: 0.6 });
   if (stage >= 4 && classRetired("bard") && (IMG.square_stage || (ART_EMBED && ART_EMBED.square_stage))) {
-    addProp(19, 17, "square_stage", { block: true, w: 1.2, h: 0.7, shop: "bard", npc: "bard" });
+    const bardBody = (props || []).some(p => p.shop === "bard" && p.role !== "square_stage");
+    addProp(19, 17, "square_stage", bardBody
+      ? { block: true, w: 1.2, h: 0.7 }
+      : { block: true, w: 1.2, h: 0.7, shop: "bard", npc: "bard" });
   }
   if (stage >= 6 && (IMG.lantern_post || (ART_EMBED && ART_EMBED.lantern_post))) {
     addProp(16, 16, "lantern_post", { block: false, w: 0.4, h: 1.6 });
     addProp(23, 21, "lantern_post", { block: false, w: 0.4, h: 1.6 });
   }
-  const needed = [st.wall, st.window, st.ground, st.fountain, st.gate, st.facade_a, st.facade_b, "npc_elda", "npc_bram", "npc_calden", "bram_stall", "garden_patch", "square_stage", "lantern_post"].filter(Boolean);
+  const needed = [st.wall, st.window, st.ground, st.fountain, st.gate, st.facade_a, st.facade_b, "npc_elda", "npc_bram", "npc_calden", "bram_stall", "garden_patch", "square_stage", "lantern_post",
+    "npc_blacksmith", "npc_weaponsmith", "npc_baker", "npc_apothecary", "npc_innkeeper", "npc_merchant", "npc_carpenter", "npc_armorer", "npc_scribe", "npc_herbalist", "npc_bard"].filter(Boolean);
   Promise.all(needed.map(k => loadStem(k))).then(() => {
     if (worldZone !== "town") return;
     const now = REBUILD_FILE[world.rebuildStage || 0] || st;
@@ -6781,9 +6994,22 @@ function drawFairySprite(g, now, flying) {
       css.textContent = [
         ".talk-row{display:flex;gap:12px;align-items:flex-start}",
         ".talk-portrait{width:96px;height:96px;image-rendering:pixelated;border-radius:6px;object-fit:cover}",
+        ".talk-port{position:relative;flex:0 0 96px}",
+        ".talk-portrait.smooth,.talk-portrait-inset,.retire-hero.smooth,.hero-face-btn img{image-rendering:auto}",
+        ".talk-portrait-inset{position:absolute;right:-6px;bottom:-6px;width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid #f0e0b0;box-shadow:0 1px 4px #000a}",
+        "#ov-hero-create{z-index:86}",
+        "#ov-hero-create .hero-create-panel{max-width:min(92vw,520px);width:min(92vw,520px)}",
+        ".hero-face-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}",
+        ".hero-face-btn{padding:3px;border:2px solid #3a3040;background:#161018;border-radius:8px;cursor:pointer}",
+        ".hero-face-btn.selected{border-color:#ffe080;box-shadow:0 0 0 1px #ffe080}",
+        ".hero-face-btn img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:4px;display:block}",
+        ".hero-name-label{display:block;text-align:left;margin:6px 0 4px;color:#c8d0e8}",
+        "#hero-name{width:100%;box-sizing:border-box;padding:8px 10px;font-size:16px;border-radius:6px;border:1px solid #4a3828;background:#120c18;color:#f4ead0}",
+        "@media (max-height:700px){.hero-face-grid{gap:6px;margin:6px 0}#ov-hero-create .hero-create-panel{padding:12px}}",
         ".retire-confirm-grid{display:flex;gap:14px;align-items:flex-start}",
         ".retire-frame-wrap{position:relative;width:180px;height:180px;flex:0 0 180px}",
         ".retire-frame-wrap img.retire-hero{position:absolute;left:18%;top:20%;width:64%;height:58%;object-fit:cover;image-rendering:pixelated}",
+        ".retire-frame-wrap img.retire-hero.smooth{image-rendering:auto}",
         ".retire-frame-wrap img.retire-frame{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none}",
         "#ov-ceremony{z-index:85;background:rgba(0,0,0,.72);align-items:center;justify-content:center;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}",
         "#ov-ceremony .ceremony-wrap{display:flex;flex-direction:column;align-items:stretch;width:min(92vw,960px);max-height:100%;gap:10px}",
@@ -6838,6 +7064,321 @@ function drawFairySprite(g, now, flying) {
   };
 })();
 
+/* ---- hero identity (looks only; no class or combat effect) ---- */
+const HERO_PORTRAIT_IDS = ["portrait_01","portrait_02","portrait_03","portrait_04","portrait_05","portrait_06","portrait_07","portrait_08"];
+const DEFAULT_HERO_PORTRAIT = "portrait_01";
+const DEFAULT_HERO_NAME = "Torchbearer";
+const HERO_NAME_MAX = 24;
+
+function hasArtStem(stem) {
+  return !!(stem && ((typeof IMG !== "undefined" && IMG[stem]) || (typeof ART_EMBED !== "undefined" && ART_EMBED[stem])));
+}
+function normalizeHeroPortrait(id) {
+  if (id == null || id === "") return DEFAULT_HERO_PORTRAIT;
+  let s = String(id).trim();
+  if (/^[1-8]$/.test(s)) s = "portrait_0" + s;
+  if (/^0[1-8]$/.test(s)) s = "portrait_" + s;
+  if (HERO_PORTRAIT_IDS.indexOf(s) >= 0) return s;
+  return DEFAULT_HERO_PORTRAIT;
+}
+function normalizeHeroName(name) {
+  const n = String(name == null ? "" : name).replace(/\s+/g, " ").trim();
+  if (!n) return DEFAULT_HERO_NAME;
+  return n.slice(0, HERO_NAME_MAX);
+}
+function applyHeroIdentity(p, opts) {
+  if (!p) return p;
+  opts = opts || {};
+  const nameSrc = ("name" in opts) ? opts.name : p.name;
+  const faceSrc = ("portraitId" in opts) ? opts.portraitId : p.portraitId;
+  p.name = normalizeHeroName(nameSrc);
+  p.portraitId = normalizeHeroPortrait(faceSrc);
+  return p;
+}
+function heroPortraitSrc(id) {
+  const stem = normalizeHeroPortrait(id);
+  const im = (typeof fxImg === "function") ? fxImg(stem) : null;
+  if (im && im.src) return im.src;
+  if (typeof ART_EMBED !== "undefined" && ART_EMBED[stem]) return ART_EMBED[stem];
+  if (typeof ART_EMBED !== "undefined" && ART_EMBED.portrait_hero_retiring) return ART_EMBED.portrait_hero_retiring;
+  return "";
+}
+function artSrc(stem) {
+  if (!stem) return "";
+  const im = (typeof fxImg === "function") ? fxImg(stem) : null;
+  if (im && im.src) return im.src;
+  if (typeof ART_EMBED !== "undefined" && ART_EMBED[stem]) return ART_EMBED[stem];
+  return "";
+}
+
+let _heroCreate = null;
+let _pendingHeroCreate = null;
+function bindHeroCreateAfterUnlock() {
+  const btn = $("b-gallery-unlock-ok");
+  if (!btn || btn.dataset.heroCreateBound === "1") return;
+  btn.dataset.heroCreateBound = "1";
+  btn.addEventListener("click", function () {
+    setTimeout(function () {
+      if (!_pendingHeroCreate) return;
+      const gal = $("ov-gallery");
+      if (gal && gal.classList.contains("show")) return;
+      const opts = _pendingHeroCreate;
+      _pendingHeroCreate = null;
+      openHeroCreate(opts);
+    }, 0);
+  });
+}
+function requestNewGame() {
+  openHeroCreate({ fromTitle: true });
+}
+function openHeroCreate(opts) {
+  opts = opts || {};
+  ensureV43Dom();
+  ensureHeroCreateDom();
+  _heroCreate = {
+    afterRetire: !!opts.afterRetire,
+    fromTitle: !!opts.fromTitle,
+    firstGallery: !!opts.firstGallery,
+    portraitId: normalizeHeroPortrait((player && player.portraitId) || DEFAULT_HERO_PORTRAIT),
+    name: (opts.afterRetire || !player) ? "" : (player && player.name && player.name !== DEFAULT_HERO_NAME ? player.name : "")
+  };
+  const ov = $("ov-hero-create");
+  const grid = $("hero-face-grid");
+  const input = $("hero-name");
+  if (input) input.value = _heroCreate.name;
+  if (grid) {
+    grid.innerHTML = "";
+    HERO_PORTRAIT_IDS.forEach((stem, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "hero-face-btn" + (stem === _heroCreate.portraitId ? " selected" : "");
+      b.dataset.portrait = stem;
+      b.setAttribute("aria-label", "Face " + (i + 1));
+      b.setAttribute("aria-pressed", stem === _heroCreate.portraitId ? "true" : "false");
+      const img = document.createElement("img");
+      img.alt = "Face " + (i + 1);
+      img.className = "smooth";
+      img.src = artSrc(stem) || heroPortraitSrc(stem);
+      b.appendChild(img);
+      b.addEventListener("click", () => {
+        _heroCreate.portraitId = stem;
+        [...grid.querySelectorAll(".hero-face-btn")].forEach(el => {
+          const on = el.dataset.portrait === stem;
+          el.classList.toggle("selected", on);
+          el.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+      });
+      grid.appendChild(b);
+      if (typeof loadStem === "function") loadStem(stem, { noTex: true });
+    });
+  }
+  if (typeof hideOverlaySafe === "function") {
+    hideOverlaySafe("ov-title");
+    hideOverlaySafe("confirm");
+  }
+  showOverlay("ov-hero-create");
+  if (input) setTimeout(() => { try { input.focus(); } catch (e) {} }, 50);
+}
+function confirmHeroCreate() {
+  if (!_heroCreate) {
+    if ($("ov-hero-create")) hideOverlaySafe("ov-hero-create");
+    return;
+  }
+  const input = $("hero-name");
+  const name = normalizeHeroName(input ? input.value : _heroCreate.name);
+  const portraitId = normalizeHeroPortrait(_heroCreate.portraitId);
+  const after = _heroCreate.afterRetire;
+  const fromTitle = _heroCreate.fromTitle;
+  _heroCreate = null;
+  hideOverlaySafe("ov-hero-create");
+  if (after && player && typeof applyHeroIdentity === "function") {
+    applyHeroIdentity(player, { name: name, portraitId: portraitId });
+    if (typeof saveGame === "function") saveGame();
+    return;
+  }
+  if (typeof startNew === "function") startNew({ name: name, portraitId: portraitId });
+  else if (fromTitle) { /* startNew missing */ }
+}
+function cancelHeroCreate() {
+  const after = _heroCreate && _heroCreate.afterRetire;
+  if (after) { confirmHeroCreate(); return; }
+  _heroCreate = null;
+  hideOverlaySafe("ov-hero-create");
+  if (typeof showOverlay === "function") showOverlay("ov-title");
+}
+
+function ensureHeroCreateDom() {
+  if ($("ov-hero-create")) return;
+  const wrap = document.createElement("div");
+  wrap.className = "ov";
+  wrap.id = "ov-hero-create";
+  wrap.innerHTML =
+    '<div class="panel hero-create-panel">' +
+      "<h2>Who walks the road?</h2>" +
+      '<div class="sub">Pick a face and a name. Looks only — they don\'t change your strength.</div>' +
+      '<div id="hero-face-grid" class="hero-face-grid" role="listbox" aria-label="Choose a face"></div>' +
+      '<label class="hero-name-label" for="hero-name">Name</label>' +
+      '<input id="hero-name" type="text" maxlength="' + HERO_NAME_MAX + '" placeholder="Torchbearer" autocomplete="off" autocapitalize="words" spellcheck="false">' +
+      '<div class="choices">' +
+        '<button class="btn" id="b-hero-begin" type="button">Begin</button>' +
+        '<button class="btn" id="b-hero-cancel" type="button">Cancel</button>' +
+      "</div>" +
+    "</div>";
+  document.body.appendChild(wrap);
+  $("b-hero-begin").addEventListener("click", confirmHeroCreate);
+  $("b-hero-cancel").addEventListener("click", cancelHeroCreate);
+  $("hero-name").addEventListener("keydown", ev => {
+    if (ev.key === "Enter") { ev.preventDefault(); confirmHeroCreate(); }
+    if (ev.key === "Escape") { ev.preventDefault(); cancelHeroCreate(); }
+  });
+}
+
+/* ---- retired villagers spread around Dawnhollow ---- */
+const VILLAGER_SPOTS = {
+  weaponsmith: [27, 9],
+  baker: [11, 8],
+  apothecary: [9, 22],
+  innkeeper: [22, 33],
+  merchant: [22, 19],
+  carpenter: [6, 19],
+  scribe: [13, 10],
+  herbalist: [24, 18],
+  bard: [20, 16],
+  blacksmith: [10, 25],
+  armorer: [34, 19]
+};
+const VILLAGER_SIZE = { w: 0.38 * 1.5, h: 0.78 };
+
+function villagerSpriteStem(classId) {
+  if (hasArtStem("npc_" + classId)) return "npc_" + classId;
+  if (hasArtStem(classId + "_sprite")) return classId + "_sprite";
+  return null;
+}
+function villagerPortraitStem(classId) {
+  if (hasArtStem("portrait_" + classId)) return "portrait_" + classId;
+  if (hasArtStem(classId + "_portrait")) return classId + "_portrait";
+  return null;
+}
+function villagerArtReady(classId) { return !!(villagerSpriteStem(classId) && villagerPortraitStem(classId)); }
+function reservedTownTiles() {
+  const set = {};
+  const mark = (x, y) => { set[x + "," + y] = true; };
+  [[15, 18], [16, 18], [21, 18], [19, 19], [18, 17], [19, 17], [23, 18], [20, 20], [18, 36], [19, 21], [16, 16], [23, 21], [4, 8], [29, 8], [19, 37], [20, 37],
+    [7, 9], [16, 11], [25, 10], [8, 20], [24, 21], [11, 27], [26, 30], [5, 30], [33, 20], [33, 8]
+  ].forEach(p => mark(p[0], p[1]));
+  (props || []).forEach(p => {
+    if (!p) return;
+    if (p.npc === "elda" || p.npc === "bram" || p.npc === "calden" || p.reliquary || p.stall || p.role === "well" || p.role === "town_gate" || p.role === "town_gate_banner") mark(p.x, p.y);
+  });
+  return set;
+}
+function isWalkableTownTile(x, y) {
+  if (typeof inB === "function" && !inB(x, y)) return false;
+  if (typeof tiles === "undefined" || !tiles[y] || typeof isWalkTile !== "function" || !isWalkTile(tiles[y][x])) return false;
+  return true;
+}
+function pickVillagerSpot(classId, used) {
+  const pref = VILLAGER_SPOTS[classId] || [20, 16];
+  const reserved = reservedTownTiles();
+  const blocked = (x, y) => reserved[x + "," + y] || used[x + "," + y] || !isWalkableTownTile(x, y);
+  if (!blocked(pref[0], pref[1])) return pref;
+  const ring = [];
+  for (let r = 1; r <= 5; r++) {
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      const x = pref[0] + dx, y = pref[1] + dy;
+      if (!blocked(x, y)) ring.push([x, y]);
+    }
+    if (ring.length) return ring[0];
+  }
+  return pref;
+}
+function placeRetiredVillager(r, used) {
+  if (!r || !r.classId) return;
+  if (typeof RETIRE_CLASSES !== "undefined" && RETIRE_CLASSES.indexOf(r.classId) < 0) return;
+  const existing = (props || []).find(p => p.shop === r.classId && !p.stall && p.role !== "square_stage");
+  const spr = villagerSpriteStem(r.classId);
+  const ready = !!spr;
+  let xy;
+  if (existing) {
+    xy = [existing.x, existing.y];
+  } else {
+    xy = pickVillagerSpot(r.classId, used);
+  }
+  used[xy[0] + "," + xy[1]] = true;
+  const role = ready ? spr : ((hasArtStem("lantern_post") ? "lantern_post" : "item_chest"));
+  const sz = ready ? VILLAGER_SIZE : { w: 0.55, h: 1.3 };
+  if (existing) {
+    existing.w = sz.w; existing.h = sz.h;
+    existing.role = role;
+    existing.block = true;
+    existing.npc = r.classId;
+    existing.shop = r.classId;
+    existing.villager = ready;
+    return;
+  }
+  addProp(xy[0], xy[1], role, { block: true, w: sz.w, h: sz.h, shop: r.classId, npc: r.classId, villager: ready });
+}
+
+function villagerRecord(classId) {
+  return ((world && world.retired) || []).find(r => r && r.classId === classId) || null;
+}
+function talkVillager(prop) {
+  const classId = prop && (prop.shop || prop.npc);
+  if (!classId) return false;
+  const rec = villagerRecord(classId);
+  const trade = (typeof classNameOf === "function") ? classNameOf(classId) : classId;
+  const shop = (typeof shopNameOf === "function") ? shopNameOf(classId) : trade;
+  const name = (rec && rec.name) ? rec.name : "Torchbearer";
+  const title = name + ", the " + trade;
+  const greet = (typeof RT === "function" && RT("shop.voice." + classId)) || ("Welcome to " + shop + ".");
+  const port = villagerPortraitStem(classId);
+  const face = rec && rec.portraitId ? normalizeHeroPortrait(rec.portraitId) : null;
+  showTalk(title, greet, [
+    { label: "Browse " + shop, fn: () => openClassShop(classId) },
+    { label: "Leave", fn: null }
+  ], port ? port.replace(/^portrait_/, "") : null, {
+    portraitStem: port,
+    insetPortraitId: face,
+    smooth: true
+  });
+  return true;
+}
+
+function npcFacingHint(x, y) {
+  const p = (props || []).find(pr => pr.x === x && pr.y === y);
+  if (!p) return null;
+  if (p.npc === "elda") return wellFacingHint();
+  if (p.npc === "bram") return p.stall ? "Bram's stall — Talk (T) to browse" : "Bram at the Gate — Talk (T)";
+  if (p.npc === "calden") return "Sister Calden — Talk (T)";
+  if (p.shop) {
+    const rec = villagerRecord(p.shop);
+    const trade = (typeof classNameOf === "function") ? classNameOf(p.shop) : (RETIRE_CLASS_NAME[p.shop] || "Shop");
+    if (rec && rec.name) return rec.name + ", the " + trade + " — Talk (T)";
+    return trade + " — Talk (T)";
+  }
+  if (p.reliquary) return "Reliquary — Talk (T) to borrow a relic";
+  if (p.stall) return "A temporary stall — Talk (T)";
+  return null;
+}
+function tryTalk(opts) {
+  opts = opts || {};
+  ensureV43Dom();
+  if (mode !== "play" || worldZone !== "town") return false;
+  const d = DIR[player.facing], x = player.x + d.x, y = player.y + d.y;
+  const prop = (props || []).find(pr => pr.x === x && pr.y === y) || (opts.fromWell ? blockingPropAt(x, y) : null);
+  const fromWell = opts.fromWell || (prop && prop.role === "well");
+  if (fromWell || (prop && prop.npc === "elda")) return talkElda();
+  if (prop && prop.npc === "bram") return talkBram(prop);
+  if (prop && prop.npc === "calden") return talkCalden();
+  if (prop && prop.shop) return talkVillager(prop);
+  if (prop && prop.reliquary) { openReliquary(); return true; }
+  if (prop && prop.stall) { openBramStall(); return true; }
+  if (opts.fromWell) return false;
+  return false;
+}
+
+
 if (typeof window !== "undefined" && window.__AD64) {
   Object.assign(window.__AD64, {
     unlockGallery: (opts) => unlockGallery(Object.assign({ silent: true }, opts || {})),
@@ -6858,7 +7399,19 @@ if (typeof window !== "undefined" && window.__AD64) {
       const a = btn.getBoundingClientRect(), b = stage.getBoundingClientRect();
       const overlap = a.width > 0 && b.width > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
       return { open: true, overlap: overlap, btn: { x: a.left, y: a.top, w: a.width, h: a.height }, stage: { x: b.left, y: b.top, w: b.width, h: b.height } };
-    }
+    },
+    requestNewGame,
+    openHeroCreate,
+    confirmHeroCreate,
+    cancelHeroCreate,
+    applyHeroIdentity,
+    normalizeHeroPortrait,
+    normalizeHeroName,
+    heroIdentity: () => player ? { name: player.name, portraitId: player.portraitId } : null,
+    villagerArtReady,
+    villagerSpriteStem,
+    villagerPortraitStem,
+    villagerSpots: () => Object.assign({}, VILLAGER_SPOTS)
   });
 }
 
@@ -7905,6 +8458,274 @@ if (typeof window !== "undefined" && window.__AD64) {
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bootV44);
   else bootV44();
   setTimeout(bootV44, 0);
+})();
+
+/* v4.6 wave-1 dungeon enemies. Appended after v44.js so wraps do not fight biome hooks.
+   Mid-run 1.8.1 floors keep their existing rosters; only newly generated floors roll these types. */
+(function () {
+  const WAVE1 = {
+    censer_monk:  { name: "Censer Monk",  hp: 14, atk: 3, def: 1, xp: 20, gold: [2, 9], ai: "support", spr: "monster_censer_monk",  scale: 1.0, cap: 1, minDepth: 7,  neverElite: true },
+    cairn_beetle: { name: "Cairn Beetle", hp: 16, atk: 4, def: 4, xp: 16, gold: [1, 6], ai: "slow",    spr: "monster_cairn_beetle", scale: 0.9, cap: 3, minDepth: 8,  armored: true },
+    ember_moth:   { name: "Ember Moth",   hp:  7, atk: 5, def: 0, xp: 12, gold: [0, 3], ai: "kite",    spr: "monster_ember_moth",   scale: 0.7, cap: 3, minDepth: 14, fly: true },
+    gravebloom:   { name: "Gravebloom",   hp: 18, atk: 0, def: 2, xp: 18, gold: [1, 6], ai: "spawner", spr: "monster_gravebloom",   scale: 1.05, cap: 2, minDepth: 12, rooted: true, neverElite: true },
+    bloomling:    { name: "Bloomling",    hp:  5, atk: 3, def: 0, xp:  0, gold: [0, 0], ai: "slow",    spr: "monster_bloomling",    scale: 0.55, cap: 99, minDepth: 99, neverElite: true, noLoot: true }
+  };
+
+  Object.keys(WAVE1).forEach(function (id) {
+    MONSTERS[id] = WAVE1[id];
+    if (ROLES && ROLES.monsters && ROLES.monsters.indexOf(WAVE1[id].spr) < 0) ROLES.monsters.push(WAVE1[id].spr);
+  });
+  ELITE_PREFIX.cairn_beetle = "Ironclad";
+  ELITE_PREFIX.ember_moth = "Blazing";
+  INFLICT_OF.bloomling = "poison";
+  INFLICT_CH.bloomling = 0.2;
+
+  function isWave1(type) { return !!(WAVE1[type] && type !== "bloomling"); }
+  function wave1Count(type) {
+    return (monsters || []).filter(function (m) { return m && m.alive && m.type === type; }).length;
+  }
+  function wave1AtCap(type) {
+    const def = WAVE1[type];
+    if (!def || type === "bloomling") return false;
+    return wave1Count(type) >= (def.cap || 99);
+  }
+  function tooCloseToMonster(x, y, minD) {
+    return (monsters || []).some(function (m) {
+      return m && m.alive && dist(x, y, m.x, m.y) < minD;
+    });
+  }
+  function dungeonId() { return dungeonRun && (dungeonRun.id || dungeonRun.bossId || dungeonRun.kind); }
+  function dungeonBiome() { return dungeonRun && dungeonRun.biome; }
+  function isSunspire() { const id = dungeonId(); return id === "sunspire" || id === "boss6"; }
+
+  const _monsterTypesFor = monsterTypesFor;
+  window.monsterTypesFor = function (floor) {
+    const base = _monsterTypesFor(floor);
+    const out = base.slice();
+    const id = dungeonId();
+    const biome = dungeonBiome();
+    function add(typ, n) { for (let i = 0; i < n; i++) out.push(typ); }
+    if (floor >= 7) add("censer_monk", (isSunspire() || biome === "drowned") ? 2 : 1);
+    if (floor >= 8) add("cairn_beetle", (id === "hollow" || id === "isolde") ? 2 : 1);
+    if (floor >= 12 && id !== "isolde" && id !== "ashkar" && !isSunspire()) {
+      add("gravebloom", (id === "hollow" || biome === "fungal") ? 2 : 1);
+    }
+    if (floor >= 14) {
+      let w = 1;
+      if (floor >= 27) w++;
+      if (id === "ashkar" || isSunspire()) w++;
+      add("ember_moth", w);
+    }
+    return out;
+  };
+
+  const _monStats = monStats;
+  window.monStats = function (type, floor) {
+    const s = _monStats(type, floor);
+    if (s && (s.armored || (WAVE1[type] && WAVE1[type].armored))) {
+      const f = Math.max(0, (floor || 1) - 1);
+      s.def += Math.floor(f / 6);
+      s.armored = true;
+    }
+    return s;
+  };
+
+  const _spawnMon = spawnMonster;
+  window.spawnMonster = function (type, x, y, opts) {
+    opts = Object.assign({}, opts || {});
+    const def = WAVE1[type];
+    if (def && def.neverElite) { opts.noElite = true; opts.elite = false; }
+    const m = _spawnMon(type, x, y, opts);
+    if (!m) return m;
+    if (def && def.neverElite && m.elite) m.elite = false;
+    if (type === "censer_monk") { m.charges = (m.charges == null) ? 3 : m.charges; }
+    if (type === "cairn_beetle") m.armored = true;
+    if (type === "gravebloom") {
+      m.rooted = true;
+      m.spawned = m.spawned || 0;
+      m.id = m.id || ("gb-" + Date.now().toString(36) + "-" + Math.floor(Math.random() * 1e6).toString(36));
+    }
+    if (type === "bloomling") { m.noLoot = true; m.xp = 0; m.gold = [0, 0]; }
+    return m;
+  };
+
+  window.pickDungeonMonster = function (types, x, y) {
+    let typ = choice(types);
+    if (isWave1(typ) && (wave1AtCap(typ) || (typ === "gravebloom" && tooCloseToMonster(x, y, 6)))) {
+      const fallback = types.filter(function (t) { return !isWave1(t); });
+      typ = fallback.length ? choice(fallback) : typ;
+    }
+    return typ;
+  };
+  window.packMonsterType = function (types) {
+    const packable = types.filter(function (t) { return !isWave1(t) && t !== "bloomling"; });
+    return choice(packable.length ? packable : types.filter(function (t) { return t !== "bloomling"; }));
+  };
+
+  const EXTRA_FIELDS = ["charges", "spawned", "rooted", "noLoot", "armored", "parentId", "warned"];
+  const _snap = snapshotDungeonFloor;
+  window.snapshotDungeonFloor = function () {
+    const snap = _snap();
+    if (!snap || !snap.monsters) return snap;
+    const live = (monsters || []).filter(function (m) { return m && m.alive; });
+    snap.monsters.forEach(function (sm, i) {
+      const m = live[i] || live.find(function (mm) { return mm.type === sm.type && mm.x === sm.x && mm.y === sm.y; });
+      if (!m) return;
+      EXTRA_FIELDS.forEach(function (k) { if (m[k] != null && m[k] !== false) sm[k] = m[k]; });
+    });
+    return snap;
+  };
+
+  const _kill = killEnt;
+  window.killEnt = function (e, killer) {
+    if (e && e.noLoot && killer && killer.isPlayer) {
+      e.xp = 0;
+      e.gold = [0, 0];
+    }
+    return _kill(e, killer);
+  };
+
+  function tickStatusThen(m, done, body) {
+    if (m.burn > 0) { m.burn--; const d = 2 + Math.floor(depth() / 4); m.hp -= d; addFloat(m.x + 0.5, m.y + 0.5, "" + d, "#ff8844", 1); if (m.hp <= 0) { killEnt(m, P_ENT); done(); return; } }
+    if (m.freeze > 0) { m.freeze--; addFloat(m.x + 0.5, m.y + 0.5, "frozen", "#a0d8ff", 1.2); done(); return; }
+    const slowed = m.slow > 0; if (m.slow > 0) m.slow--;
+    if (slowed && (m.cd++ % 2 === 0)) { done(); return; }
+    const d = dist(m.x, m.y, player.x, player.y), inSight = d <= 10 && los(m.x, m.y, player.x, player.y);
+    if (m.elite && inSight && !m.seen) { m.seen = true; msg(articleFor(m.name) + " " + m.name + ", tougher than the rest, bars your path.", "#e070a0"); }
+    body(d, inSight);
+  }
+
+  function stepAway(m) {
+    const ox = -Math.sign(player.x - m.x), oy = -Math.sign(player.y - m.y);
+    if (ox && canWalk(m.x + ox, m.y, m)) { m.x += ox; return true; }
+    if (oy && canWalk(m.x, m.y + oy, m)) { m.y += oy; return true; }
+    const ds = DIR.filter(function (o) { return canWalk(m.x + o.x, m.y + o.y, m); });
+    if (ds.length) { const o = choice(ds); m.x += o.x; m.y += o.y; return true; }
+    return false;
+  }
+
+  function actSupport(m, done, d, inSight) {
+    const hitP = function (o) { dealDamage(m, P_ENT, o || {}); done(); };
+    m.cd = (m.cd || 0) + 1;
+    if (m.cd % 3 === 0 && (m.charges || 0) > 0) {
+      const allies = (monsters || []).filter(function (a) {
+        return a && a.alive && a !== m && !a.isBoss && a.type !== "censer_monk"
+          && dist(m.x, m.y, a.x, a.y) <= 4 && los(m.x, m.y, a.x, a.y)
+          && a.hp < a.maxHp;
+      }).sort(function (a, b) { return (a.hp / a.maxHp) - (b.hp / b.maxHp); });
+      if (allies[0]) {
+        const t = allies[0];
+        const amt = Math.max(1, Math.floor(t.maxHp * 0.2));
+        t.hp = Math.min(t.maxHp, t.hp + amt);
+        m.charges--;
+        addFloat(t.x + 0.5, t.y + 0.5, "+" + amt, "#d0c070", 1.3);
+        burst(t.x + 0.5, t.y + 0.5, 0.4, "#c8b050", 10);
+        msg("The Censer Monk's incense knits a wound.", "#d0c070");
+        done(); return;
+      }
+    }
+    if (d === 1) { hitP(); return; }
+    if (inSight && d <= 3) { stepAway(m); done(); return; }
+    if (inSight && d > 5) {
+      const o = stepToward(m, player.x, player.y);
+      if (o && canWalk(m.x + o.dx, m.y + o.dy, m) && !(m.x + o.dx === player.x && m.y + o.dy === player.y)) {
+        m.x += o.dx; m.y += o.dy;
+      }
+    }
+    done();
+  }
+
+  function actKite(m, done, d, inSight) {
+    const hitP = function (o) { dealDamage(m, P_ENT, o || {}); done(); };
+    if (inSight && d >= 2 && d <= 5) {
+      m.cd = (m.cd || 0) + 1;
+      if (m.cd % 2 === 0) {
+        msg(m.name + " looses an ember spark.", "#ff8844");
+        launchBolt(m, "#ff8020", function () {
+          const ch = m.elite ? 0.4 : 0.3;
+          const turns = m.elite ? 3 : 2;
+          if (Math.random() < ch) { player.burn = Math.max(player.burn || 0, turns); addFloat(player.x + 0.5, player.y + 0.5, "BRN", "#ff8844", 0.4); }
+          hitP({ power: 0.6 });
+        }, 280);
+        return;
+      }
+    }
+    if (d <= 2) { stepAway(m); done(); return; }
+    if (inSight && d > 5) {
+      const o = stepToward(m, player.x, player.y);
+      if (o && canWalk(m.x + o.dx, m.y + o.dy, m) && !(m.x + o.dx === player.x && m.y + o.dy === player.y)) {
+        m.x += o.dx; m.y += o.dy;
+      }
+      done(); return;
+    }
+    const ds = DIR.filter(function (o) { return canWalk(m.x + o.x, m.y + o.y, m); });
+    if (ds.length && Math.random() < 0.5) { const o = choice(ds); m.x += o.x; m.y += o.y; }
+    done();
+  }
+
+  function actSpawner(m, done, d, inSight) {
+    const hitP = function (o) { dealDamage(m, P_ENT, o || {}); done(); };
+    m.cd = (m.cd || 0) + 1;
+    if (inSight && d <= 8 && !m.warned) {
+      m.warned = true;
+      m.seen = true;
+      msg("The Gravebloom swells…", "#80e070");
+    }
+    if (d === 1) {
+      m.inflict = "poison";
+      m.inflictChance = 0.35;
+      msg("The Gravebloom puffs a cloud of spores.", "#80e070");
+      burst(m.x + 0.5, m.y + 0.5, 0.45, "#70c060", 16);
+      hitP();
+      return;
+    }
+    if (inSight && m.cd % 4 === 0) {
+      const aliveKids = (monsters || []).filter(function (a) { return a && a.alive && a.type === "bloomling" && a.parentId === m.id; }).length;
+      if (aliveKids < 2 && (m.spawned || 0) < 4) {
+        const spots = DIR.map(function (o) { return { x: m.x + o.x, y: m.y + o.y }; })
+          .filter(function (p) { return inB(p.x, p.y) && isWalkTile(tiles[p.y][p.x]) && !occupied(p.x, p.y) && !(p.x === player.x && p.y === player.y); });
+        if (spots.length) {
+          const s = choice(spots);
+          const kid = spawnMonster("bloomling", s.x, s.y, { noElite: true });
+          if (kid) {
+            kid.parentId = m.id;
+            kid.noLoot = true;
+            kid.xp = 0;
+            kid.gold = [0, 0];
+            m.spawned = (m.spawned || 0) + 1;
+            msg("A Bloomling splits from the Gravebloom.", "#80e070");
+            burst(s.x + 0.5, s.y + 0.5, 0.35, "#80e070", 10);
+          }
+        }
+      }
+    }
+    done();
+  }
+
+  const _act = actMonster;
+  window.actMonster = function (m, done) {
+    if (m && m.alive && m.ai === "support") {
+      tickStatusThen(m, done, function (d, inSight) { actSupport(m, done, d, inSight); });
+      return;
+    }
+    if (m && m.alive && m.ai === "kite") {
+      tickStatusThen(m, done, function (d, inSight) { actKite(m, done, d, inSight); });
+      return;
+    }
+    if (m && m.alive && m.ai === "spawner") {
+      tickStatusThen(m, done, function (d, inSight) { actSpawner(m, done, d, inSight); });
+      return;
+    }
+    if (m && m.rooted) { done(); return; }
+    return _act(m, done);
+  };
+
+  if (typeof __AD64 !== "undefined" && __AD64) {
+    __AD64.wave1Types = function () { return Object.keys(WAVE1); };
+    __AD64.wave1Def = function (id) { return WAVE1[id]; };
+    __AD64.pickDungeonMonster = window.pickDungeonMonster;
+    __AD64.packMonsterType = window.packMonsterType;
+  }
 })();
 
 /* __GAME_END__ */
