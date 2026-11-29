@@ -8,9 +8,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#07060c">
-<meta name="apple-mobile-web-app-title" content="Ashen Depths 64">
+<meta name="apple-mobile-web-app-title" content="Ashen Depths">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23120e1c' width='16' height='16'/%3E%3Crect fill='%23e08030' x='6' y='2' width='4' height='6'/%3E%3Crect fill='%23ffee88' x='7' y='3' width='2' height='3'/%3E%3Crect fill='%236a5848' x='7' y='9' width='2' height='5'/%3E%3C/svg%3E">
-<title>Ashen Depths 64</title>
+<title>Ashen Depths</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 html,body{width:100%;height:100%;overflow:hidden;background:#05040a;position:fixed;inset:0;touch-action:none;overscroll-behavior:none;font-family:"Trebuchet MS","Segoe UI",Verdana,system-ui,sans-serif;color:#eee6d0}
@@ -158,7 +158,7 @@ h2{font-size:26px;color:#ffd890;margin-bottom:6px;letter-spacing:2px}
   <div id="title-art" aria-hidden="true"><img id="title-art-img" alt=""></div>
   <div class="panel">
     <div class="title-top">
-      <div class="logo">ASHEN DEPTHS<small>64</small></div>
+      <div class="logo">ASHEN DEPTHS</div>
       <div class="sub">Dawnhollow, an ashen road, and five sealed dungeons.</div>
     </div>
     <div class="title-menu">
@@ -240,7 +240,7 @@ h2{font-size:26px;color:#ffd890;margin-bottom:6px;letter-spacing:2px}
   </div>
 </div></div>
 
-<div id="loading">Loading Ashen Depths 64…</div>
+<div id="loading">Loading Ashen Depths…</div>
 <div id="webgl-err"></div>
 
 <script src="assets/three.js"></script>
@@ -297,7 +297,7 @@ const SAVE_KEY = "ashenDepths64.save.v1";
 const SAVE_KEY_V2 = "ashenDepths64.save.v2";
 const SAVE_KEY_V3 = "ashenDepths64.save.v3";
 const SAVE_KEY_V1_BAK = "ashenDepths64.save.v1.bak";
-const GAME_VERSION = "1.8";
+const GAME_VERSION = "1.8.1";
 // WASD_STRAFE is flipped by 64/build.py: false for web/Android (A/D turn, Q/E strafe),
 // true for Windows (--layout windows: A/D strafe, Q/E turn, version 3.3).
 const WASD_STRAFE = false;
@@ -3271,6 +3271,7 @@ function ascend() {
   clearAnim(); fadeIn = 1;
   saveGame();
 }
+let _deadOverlayTimer = 0;
 function onPlayerDeath() {
   player.alive = false; player.hp = 0; player.deaths++; mode = "dead"; SFX.gameover(); closeMap(true);
   const diedOn = worldZone === "dungeon" && dungeonRun ? (dungeonRun.name + ", floor " + floorNum) : locationCaption();
@@ -3282,9 +3283,17 @@ function onPlayerDeath() {
   clearAnim();
   const ok = saveGame();
   document.getElementById("dead-info").innerHTML = `Slain in ${diedOn} at level ${player.level}.<br>Gold ${player.gold} · Kills ${player.kills} · You will rise again in Dawnhollow.` + (ok ? "" : `<br><span style="color:#ff9a8a">Saving isn't available in this browser mode.</span>`);
-  setTimeout(() => showOverlay("ov-dead"), 900);
+  cancelDeadOverlayTimer();
+  _deadOverlayTimer = setTimeout(() => {
+    _deadOverlayTimer = 0;
+    if (mode === "dead") showOverlay("ov-dead");
+  }, 900);
+}
+function cancelDeadOverlayTimer() {
+  if (_deadOverlayTimer) { clearTimeout(_deadOverlayTimer); _deadOverlayTimer = 0; }
 }
 function riseAgain() {
+  cancelDeadOverlayTimer();
   hideOverlays(); player.alive = true; player.hp = maxHp(); player.burn = 0; player.poison = 0; player.bleed = 0; player.skip = 0;
   msgs = []; mode = "play"; fadeIn = 1;
   enterTown({ at: TOWN_START, facing: TOWN_FACE, sub: "You rise again in empty Dawnhollow, your gear intact." });
@@ -3808,16 +3817,18 @@ function refreshTitle() {
   $("b-continue").classList.toggle("sel", !!sv); $("b-new").classList.toggle("sel", !sv);
   if (typeof refreshTitleV43 === "function") refreshTitleV43(sv);
 }
-function goTitle() { if (galleryOpen) { galleryOpen = false; galleryViewer = false; revokeGalleryBlobs(); } mode = "title"; closeMap(true); hideOverlays(); setupTitleScene(); refreshTitle(); applyTitleArt(); showOverlay("ov-title"); resize(); if (SFX.ctx) SFX.wantTheme(); if (typeof onGoTitleV43 === "function") onGoTitleV43(); }
+function goTitle() { cancelDeadOverlayTimer();  if (galleryOpen) { galleryOpen = false; galleryViewer = false; revokeGalleryBlobs(); } mode = "title"; closeMap(true); hideOverlays(); setupTitleScene(); refreshTitle(); applyTitleArt(); showOverlay("ov-title"); resize(); if (SFX.ctx) SFX.wantTheme(); if (typeof onGoTitleV43 === "function") onGoTitleV43(); }
 function startNew() {
+  cancelDeadOverlayTimer();
   SFX.fadeThemeOut();
   wipeSave(); resetWorld(); player = newPlayer(); msgs = []; hideOverlays(); mode = "play"; resize();
   enterTown({ sub: "Nothing lives here now. The south gate leads to the road." }); fadeIn = 1;
-  banner = { text: "ASHEN DEPTHS 64", sub: "Dawnhollow. A road waits beyond the south gate.", t: 0, color: "#ffc070", life: 2400 };
+  banner = { text: "ASHEN DEPTHS", sub: "Dawnhollow. A road waits beyond the south gate.", t: 0, color: "#ffc070", life: 2400 };
   msg(SHOW_TOUCH ? "Use ▲\uFE0E to advance, ↺ ↻ to turn. The south gate leads to the road. Tap the map to enlarge it." : KL("KeyW") + " or ↑ to advance, " + (WASD_STRAFE ? KL("KeyQ") + "/" + KL("KeyE") : KL("KeyA") + "/" + KL("KeyD")) + " to turn. The south gate leads out. " + KL("KeyN") + " opens the map.", "#c8c0e0");
   saveGame();
 }
 function continueGame() {
+  cancelDeadOverlayTimer();
   const sv = readSave(); if (!sv) { startNew(); return; }
   SFX.fadeThemeOut();
   applySave(sv); msgs = []; hideOverlays(); mode = "play"; resize(); fadeIn = 1;
@@ -3850,7 +3861,7 @@ function togglePause() {
   if (mode === "play") {
     if (mapOpen) closeMap();
     mode = "paused";
-    $("pause-info").innerHTML = `${locationCaption()} · Level ${player.level} · ${player.gold} gold<br>${theme && theme.name ? theme.name : ""}${world.bossesBeaten.length ? "<br>Bosses fallen: " + world.bossesBeaten.length + " / 5" : ""}<br><span style="color:#7a7088">Ashen Depths 64  v${GAME_VERSION}</span>`;
+    $("pause-info").innerHTML = `${locationCaption()} · Level ${player.level} · ${player.gold} gold<br>${theme && theme.name ? theme.name : ""}${world.bossesBeaten.length ? "<br>Bosses fallen: " + world.bossesBeaten.length + " / 5" : ""}<br><span style="color:#7a7088">Ashen Depths  v${GAME_VERSION}</span>`;
     showOverlay("ov-pause");
   } else if (mode === "paused") { mode = "play"; hideOverlays(); }
 }
@@ -3886,7 +3897,7 @@ function importSave(file) {
       } catch (e) { }
       $("save-io-note").textContent = "Save imported. Level " + d.p.level + ", " + (d.zone || "floor " + d.floor) + ".";
       if (mode === "title") refreshTitle(); else { mode = "play"; hideOverlays(); continueGame(); }
-    } catch (e) { $("save-io-note").textContent = "That file isn't an Ashen Depths 64 save."; }
+    } catch (e) { $("save-io-note").textContent = "That file isn't an Ashen Depths save."; }
   };
   rd.readAsText(file);
 }
@@ -4858,7 +4869,7 @@ function ensureV43Dom() {
 #b-gallery[disabled],#b-gallery.locked{opacity:.45;filter:grayscale(.4)}
 #fx-row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .fx-btn{font-size:12px}
-#talk-btn{display:none;position:fixed;bottom:calc(86px + env(safe-area-inset-bottom));right:calc(12px + env(safe-area-inset-right));z-index:35;min-width:72px}
+#talk-btn{display:none;position:fixed;z-index:35;min-width:72px;margin:0}
 #talk-btn.show{display:block}
 .rebuild-smoke{position:absolute;width:14px;height:14px;border-radius:50%;background:rgba(200,200,210,.35);filter:blur(2px)}
 `;
@@ -5322,13 +5333,13 @@ function decorateTownV43() {
   }
   if (stage >= 1) {
     // Bram at the gate
-    addProp(18, MH - 4, "rubble", { block: true, w: 0.7, h: 1.4, npc: "bram" });
+    addProp(18, MH - 4, "rubble", { block: true, w: 0.35, h: 0.70, npc: "bram" });
   }
   if (stage >= 3 && !classRetired("merchant")) {
     addProp(20, 20, "rubble", { block: true, w: 0.9, h: 1.0, stall: true, npc: "bram" });
   }
   if (stage >= 4 && (world.bossesBeaten || []).indexOf("morgana") >= 0) {
-    addProp(18, 17, "rubble", { block: true, w: 0.7, h: 1.5, npc: "calden" });
+    addProp(18, 17, "rubble", { block: true, w: 0.35, h: 0.75, npc: "calden" });
   }
   // Greybox lights: a few glow sprites for inhabited stages
   if (stage >= 1 && typeof makeSprite === "function") {
@@ -5433,10 +5444,61 @@ function burstSparkles() {
   }
 }
 
+function layoutTalkButton() {
+  const b = $("talk-btn"); if (!b || !b.classList.contains("show")) return;
+  const tu = $("touch-ui");
+  const actions = $("actions");
+  const touchOn = tu && !tu.classList.contains("hidden") && actions && actions.getBoundingClientRect().width > 0;
+  if (touchOn) {
+    const r = actions.getBoundingClientRect();
+    const gap = 8;
+    const btnH = b.offsetHeight || 44;
+    const btnW = b.offsetWidth || 72;
+    const spaceAbove = r.top - gap - btnH;
+    if (spaceAbove >= 8) {
+      b.style.left = "auto";
+      b.style.top = "auto";
+      b.style.right = Math.max(8, window.innerWidth - r.right) + "px";
+      b.style.bottom = (window.innerHeight - r.top + gap) + "px";
+    } else {
+      // Landscape / short view: sit just to the left of the action cluster, top-aligned.
+      b.style.top = Math.max(8, r.top) + "px";
+      b.style.right = (window.innerWidth - r.left + gap) + "px";
+      b.style.bottom = "auto";
+      b.style.left = "auto";
+    }
+  } else {
+    b.style.left = "auto";
+    b.style.top = "auto";
+    b.style.right = "calc(16px + env(safe-area-inset-right))";
+    b.style.bottom = "calc(16px + env(safe-area-inset-bottom))";
+  }
+}
 function maybeShowTalkButton() {
   const b = $("talk-btn"); if (!b) return;
   const show = mode === "play" && worldZone === "town" && !!npcAtFace();
   b.classList.toggle("show", show);
+  if (show) layoutTalkButton();
+}
+function rectsOverlap(a, b, pad) {
+  pad = pad || 0;
+  return a.width > 0 && b.width > 0 &&
+    a.left < b.right - pad && a.right > b.left + pad &&
+    a.top < b.bottom - pad && a.bottom > b.top + pad;
+}
+function talkButtonClearOfActions() {
+  const b = $("talk-btn");
+  if (!b || !b.classList.contains("show")) return { shown: false, overlap: false, hits: [] };
+  const talk = b.getBoundingClientRect();
+  const hits = [];
+  ["btn-inv", "btn-atk", "btn-potion", "btn-wait", "btn-pause"].forEach((id) => {
+    const el = $(id); if (!el) return;
+    const tu = $("touch-ui");
+    if (tu && tu.classList.contains("hidden")) return;
+    const r = el.getBoundingClientRect();
+    if (rectsOverlap(talk, r, 1)) hits.push(id);
+  });
+  return { shown: true, overlap: hits.length > 0, hits: hits, talk: { x: talk.left, y: talk.top, w: talk.width, h: talk.height } };
 }
 
 /* Periodic HUD hint for the talk button; hook from frame via a light monkey-patch. */
@@ -5471,6 +5533,8 @@ if (typeof window !== "undefined" && window.__AD64) {
     setHeroLevel: (lv) => { if (!player) return; player.level = lv; onHeroLevelUp(); },
     forceRetireReady: () => { if (!player) return; player.retireLevel = Math.min(player.retireLevel || 5, player.level); player.retireUnlocked = true; player.retireReadyHintShown = true; },
     talk: tryTalk,
+    layoutTalkButton,
+    talkButtonClearOfActions,
     confirmRetirement,
     fx: () => fxSettings(),
     musicArea: () => Music.area,
@@ -6443,7 +6507,7 @@ function decorateTownV43() {
   if (!(props || []).some(p => p.reliquary)) addProp(21, 18, "item_chest", { block: true, w: 0.7, h: 0.7, reliquary: true });
   if (!(props || []).some(p => p.npc === "elda" && p.role !== "well")) {
     const erole = (IMG.npc_elda || (ART_EMBED && ART_EMBED.npc_elda)) ? "npc_elda" : "well";
-    addProp(15, 18, erole, { block: true, w: 0.7, h: 1.55, npc: "elda" });
+    addProp(15, 18, erole, { block: true, w: 0.35, h: 0.78, npc: "elda" });
   }
   const shopSpots = [[15, 16], [17, 16], [22, 16], [24, 16], [15, 22], [17, 22], [22, 22], [24, 22], [13, 19], [25, 19], [20, 16]];
   let si = 0;
@@ -6455,13 +6519,13 @@ function decorateTownV43() {
     addProp(spot[0], spot[1], role, { block: true, w: 0.55, h: 1.3, shop: r.classId, npc: r.classId });
   }
   if (stage >= 1) {
-    addProp(18, MH - 4, (IMG.npc_bram || (ART_EMBED && ART_EMBED.npc_bram)) ? "npc_bram" : "rubble", { block: true, w: 0.75, h: 1.55, npc: "bram" });
+    addProp(18, MH - 4, (IMG.npc_bram || (ART_EMBED && ART_EMBED.npc_bram)) ? "npc_bram" : "rubble", { block: true, w: 0.38, h: 0.78, npc: "bram" });
   }
   if (stage >= 3 && !classRetired("merchant")) {
     addProp(20, 20, (IMG.bram_stall || (ART_EMBED && ART_EMBED.bram_stall)) ? "bram_stall" : "rubble", { block: true, w: 1.0, h: 1.15, stall: true, npc: "bram" });
   }
   if (stage >= 4 && (world.bossesBeaten || []).indexOf("morgana") >= 0) {
-    addProp(18, 17, (IMG.npc_calden || (ART_EMBED && ART_EMBED.npc_calden)) ? "npc_calden" : "rubble", { block: true, w: 0.75, h: 1.6, npc: "calden" });
+    addProp(18, 17, (IMG.npc_calden || (ART_EMBED && ART_EMBED.npc_calden)) ? "npc_calden" : "rubble", { block: true, w: 0.38, h: 0.80, npc: "calden" });
   }
   if (stage >= 4 && (IMG.garden_patch || (ART_EMBED && ART_EMBED.garden_patch))) addProp(23, 18, "garden_patch", { block: false, w: 0.9, h: 0.6 });
   if (stage >= 4 && classRetired("bard") && (IMG.square_stage || (ART_EMBED && ART_EMBED.square_stage))) {
@@ -6545,6 +6609,19 @@ function burstSparkles() {
 }
 
 _fairy = { x: 40, y: 40, vx: 0, vy: 0, pts: [], motes: [], on: false, raf: 0, frame: 0, last: 0 };
+
+function fairyAllowedScreen() {
+  const shown = (id) => { const el = $(id); return !!(el && el.classList.contains("show")); };
+  if (shown("ov-title")) return true;
+  if (shown("ov-gallery")) return true;
+  if (shown("ov-gallery-unlock")) return true;
+  const viewer = $("gallery-viewer");
+  if (viewer && (viewer.classList.contains("show") || (getComputedStyle(viewer).display !== "none" && getComputedStyle(viewer).visibility !== "hidden" && viewer.offsetParent !== null))) {
+    const gal = $("ov-gallery");
+    if (gal && gal.classList.contains("show")) return true;
+  }
+  return false;
+}
 function startFairyIfNeeded(force) {
   ensureV43Dom();
   if (!isGalleryUnlocked() && !force) return;
@@ -6582,6 +6659,13 @@ function startFairyIfNeeded(force) {
     spawnShimmer(travelled, flying, dt);
     const g = cnv.getContext("2d");
     g.clearRect(0, 0, cnv.width, cnv.height);
+    const allow = fairyAllowedScreen();
+    cnv.style.visibility = allow ? "visible" : "hidden";
+    if (!allow) {
+      _fairy.motes = [];
+      _fairy.burst = null;
+      return;
+    }
     g.imageSmoothingEnabled = false;
     drawShimmer(g, now);
     drawFairySprite(g, now, flying);
@@ -6701,8 +6785,9 @@ function drawFairySprite(g, now, flying) {
         ".retire-frame-wrap{position:relative;width:180px;height:180px;flex:0 0 180px}",
         ".retire-frame-wrap img.retire-hero{position:absolute;left:18%;top:20%;width:64%;height:58%;object-fit:cover;image-rendering:pixelated}",
         ".retire-frame-wrap img.retire-frame{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none}",
-        "#ov-ceremony{z-index:85;background:rgba(0,0,0,.72);align-items:center;justify-content:center}",
-        "#ov-ceremony .ceremony-stage{position:relative;width:min(92vw,960px);aspect-ratio:16/9;background:#100806;overflow:hidden;border:1px solid #4a3828}",
+        "#ov-ceremony{z-index:85;background:rgba(0,0,0,.72);align-items:center;justify-content:center;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}",
+        "#ov-ceremony .ceremony-wrap{display:flex;flex-direction:column;align-items:stretch;width:min(92vw,960px);max-height:100%;gap:10px}",
+        "#ov-ceremony .ceremony-stage{position:relative;width:100%;aspect-ratio:16/9;max-height:calc(100dvh - 9.5rem);background:#100806;overflow:hidden;border:1px solid #4a3828;flex:0 1 auto}",
         "#ceremony-bg,#ceremony-fg,#ceremony-fx,#ceremony-banner-wrap{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:pixelated}",
         "#ceremony-fg.medallion{inset:auto;left:50%;top:38%;width:28%;height:auto;transform:translate(-50%,-50%);object-fit:contain}",
         "#ceremony-fg.rise-pillar{inset:auto;left:50%;bottom:0;width:18%;height:80%;transform:translateX(-50%);object-fit:contain;mix-blend-mode:screen}",
@@ -6711,8 +6796,9 @@ function drawFairySprite(g, now, flying) {
         "#ceremony-banner-text{position:absolute;top:11%;text-align:center;color:#f8e8c0;text-shadow:0 2px 8px #000;pointer-events:none}",
         "#ceremony-banner-text .cer-title{font-size:28px;letter-spacing:.12em;font-weight:700}",
         "#ceremony-banner-text .cer-sub{font-size:16px;margin-top:4px}",
-        "#ceremony-line{position:absolute;left:0;right:0;bottom:16px;text-align:center;color:#f4ead0;padding:0 24px;text-shadow:0 2px 6px #000;font-size:18px}",
-        "#b-ceremony-next{position:absolute;right:16px;bottom:16px;z-index:2}",
+        "#ov-ceremony .ceremony-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;flex-shrink:0}",
+        "#ceremony-line{position:static;text-align:left;color:#f4ead0;padding:0;text-shadow:0 2px 6px #000;font-size:16px;flex:1;line-height:1.35}",
+        "#b-ceremony-next{position:static;z-index:2;width:auto;max-width:none;margin:0;flex:0 0 auto;padding:10px 18px}",
         "#ov-gallery-unlock{background-color:#120c18;background-size:cover}",
         "#gallery-unlock-title{width:min(80%,720px);display:block;margin:0 auto 8px;image-rendering:pixelated}",
         "#fx-shake{min-width:9.5em}"
@@ -6721,14 +6807,15 @@ function drawFairySprite(g, now, flying) {
     }
     if (!$("ov-ceremony")) {
       const wrap = document.createElement("div");
-      wrap.innerHTML = '<div class="ov" id="ov-ceremony"><div class="ceremony-stage">' +
+      wrap.innerHTML = '<div class="ov" id="ov-ceremony"><div class="ceremony-wrap"><div class="ceremony-stage">' +
         '<img id="ceremony-bg" alt="">' +
         '<canvas id="ceremony-fx"></canvas>' +
         '<img id="ceremony-fg" alt="">' +
         '<div id="ceremony-banner-wrap" hidden><img id="ceremony-banner" alt=""><div id="ceremony-banner-text"></div></div>' +
+        '</div><div class="ceremony-footer">' +
         '<div id="ceremony-line"></div>' +
         '<button class="btn" id="b-ceremony-next">Continue</button>' +
-        "</div></div>";
+        "</div></div></div>";
       document.body.appendChild(wrap.firstElementChild);
       $("b-ceremony-next").addEventListener("click", function (ev) { ev.stopPropagation(); advanceCeremony(); });
       $("ov-ceremony").addEventListener("click", function (ev) {
@@ -6758,7 +6845,20 @@ if (typeof window !== "undefined" && window.__AD64) {
     fxEnabled: fxEnabled,
     shakeScale: shakeScale,
     ceremonyActive: () => !!_ceremony,
-    advanceCeremony: advanceCeremony
+    advanceCeremony: advanceCeremony,
+    fairyAllowedScreen: fairyAllowedScreen,
+    fairyLayerVisible: () => {
+      const c = $("fairy-layer");
+      return !!(c && fairyAllowedScreen() && c.style.visibility !== "hidden");
+    },
+    ceremonyContinueClearOfArt: () => {
+      const btn = $("b-ceremony-next"), stage = document.querySelector("#ov-ceremony .ceremony-stage");
+      const ov = $("ov-ceremony");
+      if (!btn || !stage || !ov || !ov.classList.contains("show")) return { open: false, overlap: false };
+      const a = btn.getBoundingClientRect(), b = stage.getBoundingClientRect();
+      const overlap = a.width > 0 && b.width > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      return { open: true, overlap: overlap, btn: { x: a.left, y: a.top, w: a.width, h: a.height }, stage: { x: b.left, y: b.top, w: b.width, h: b.height } };
+    }
   });
 }
 
