@@ -6,7 +6,7 @@
  * copy is kept as an offline fallback. Relative URLs resolve against this
  * script, so the app works at a GitHub Pages subpath as well as at a domain root.
  */
-const CACHE_NAME = 'ashen-depths-c033eb0bed79';
+const CACHE_NAME = 'ashen-depths-6337f84300de';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -21,7 +21,39 @@ const PRECACHE_URLS = [
   './ashen-depths-fp.html',
   './assets/manifest.json',
   './assets/three.js',
-  './assets/key_art.webp'
+  './assets/key_art.webp',
+  './assets/art/dpad.png',
+  './assets/art/lstick.png',
+  './assets/art/nintendo_a.png',
+  './assets/art/nintendo_b.png',
+  './assets/art/nintendo_lb.png',
+  './assets/art/nintendo_lt.png',
+  './assets/art/nintendo_rb.png',
+  './assets/art/nintendo_rt.png',
+  './assets/art/nintendo_select.png',
+  './assets/art/nintendo_start.png',
+  './assets/art/nintendo_x.png',
+  './assets/art/nintendo_y.png',
+  './assets/art/ps_a.png',
+  './assets/art/ps_b.png',
+  './assets/art/ps_lb.png',
+  './assets/art/ps_lt.png',
+  './assets/art/ps_rb.png',
+  './assets/art/ps_rt.png',
+  './assets/art/ps_select.png',
+  './assets/art/ps_start.png',
+  './assets/art/ps_x.png',
+  './assets/art/ps_y.png',
+  './assets/art/xbox_a.png',
+  './assets/art/xbox_b.png',
+  './assets/art/xbox_lb.png',
+  './assets/art/xbox_lt.png',
+  './assets/art/xbox_rb.png',
+  './assets/art/xbox_rt.png',
+  './assets/art/xbox_select.png',
+  './assets/art/xbox_start.png',
+  './assets/art/xbox_x.png',
+  './assets/art/xbox_y.png'
 ];
 const LARGE_URLS = [
   './assets/audio/v43/music_cave.mp3',
@@ -45,6 +77,10 @@ const LARGE_URLS = [
   './assets/audio/v44/amb_cave_fungal.mp3',
   './assets/audio/v44/amb_sunspire.mp3'
 ];
+// Files the game's tamper check fingerprints (v2.0). Always fetched network-first (revalidated,
+// never a stale browser-cache copy) so a new page is never paired with an older cached copy.
+// The offline cache is still the fallback when there is no network.
+const GUARD_URLS = ['./assets/manifest.json', './assets/three.js'].map(function (u) { return new URL(u, self.location).href; });
 
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
@@ -88,7 +124,8 @@ self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE_NAME).then(function (cache) {
       // Small files only; do not block install / skipWaiting on large music/amb fetches.
-      return withTimeout(cache.addAll(PRECACHE_URLS), 12000).catch(function () {
+      // cache: 'reload' so an update never precaches a stale copy from the browser's HTTP cache.
+      return withTimeout(cache.addAll(PRECACHE_URLS.map(function (u) { return new Request(u, { cache: 'reload' }); })), 12000).catch(function () {
         return Promise.all(PRECACHE_URLS.map(function (url) {
           return cacheWithRetry(cache, url, 2).then(function () { return true; }, function () { return false; });
         }));
@@ -150,6 +187,22 @@ self.addEventListener('fetch', function (event) {
           return response;
         });
       };
+      var plainUrl = event.request.url.split('#')[0].split('?')[0];
+      if (sameOrigin && GUARD_URLS.indexOf(plainUrl) >= 0) {
+        // Network-first for fingerprinted files; revalidate with the server (no stale HTTP-cache copy).
+        var req = event.request.cache === 'reload' ? event.request : new Request(plainUrl, { cache: 'no-cache', credentials: 'same-origin' });
+        return fetchTimeout(req, 8000).then(function (response) {
+          if (response && response.ok && response.type === 'basic') {
+            var copy = response.clone();
+            event.waitUntil(cache.put(plainUrl, copy).catch(function () {}));
+          }
+          return response;
+        }).catch(function () {
+          return cache.match(plainUrl, { ignoreSearch: true }).then(function (hit) {
+            return hit || caches.match(plainUrl, { ignoreSearch: true });
+          }).then(function (any) { return any || Response.error(); });
+        });
+      }
       if (isNav) {
         // Network-first for documents so a visit after a deploy can pick up the new build.
         // A short timeout prevents a hung navigation fetch from blocking the title.

@@ -243,12 +243,329 @@ h2{font-size:26px;color:#ffd890;margin-bottom:6px;letter-spacing:2px}
 <div id="loading">Loading Ashen Depths…</div>
 <div id="webgl-err"></div>
 
-<script src="assets/three.js"></script>
-<script>
+<script id="ad-guard">
+/* Ashen Depths v2.0 tamper check (runs before any game code or save is read).
+ * build.py fills in the integrity object below with SHA-256 fingerprints of:
+ *   code     - every inline game script block (three placeholder, art/gallery/audio packs, game code)
+ *   three    - assets/three.js
+ *   manifest - assets/manifest.json (which itself lists a SHA-256 for every asset file)
+ * The game's own scripts are stored as non-running text (type="text/x-ashen-code") and only
+ * started here once everything matches. This never reads, writes or deletes saves.
+ * Limit: anyone determined can edit this check out of a web page; it stops casual edits,
+ * broken downloads and copies hosted on other websites. */
+(function () {
+  "use strict";
+  var I = {"v": 1, "version": "2.0", "code": "223fc44399ce5c4ec339fbb487ebc8c9317c904a98c91eedf78017cc69a5e502", "three": "c4dec6cb46318fdf17c20c08553bb98df2a41c8fb619375884a2edb5fcf7c3eb", "manifest": "64607542fececfa1e1a24cc18fce31d5fd92f3c4a7f4a6237e63db0d8f59fe21"};
+  var OFFICIAL = "https://anthonyharvey0104.github.io/ashen-depths/";
+  var RETRY_KEY = "ashenDepths64.guardRetry"; // sessionStorage only; never touches saves
+  var RELOAD_KEY = "ashenDepths64.guardReload"; // one automatic page reload per session for a stale page
+  /* POLICY SWITCH (Anthony, Nov 30 4:40 PM: "Then let's do that").
+   * When a checked file can't be verified at all (no network and not in the offline cache,
+   * a server error, or any unexpected error in the check), what happens:
+   *   "play"  - start the game (APPROVED, current)
+   *   "block" - show the warning (the earlier behaviour)
+   * The warning only shows on a CONFIRMED mismatch: a file that arrives fresh (after the
+   * cache: 'reload' recheck) and doesn't match, an edited page, another website, or a
+   * different Android signing certificate. */
+  var CANT_VERIFY = "play";
+  var G = window.__AD_GUARD = { status: "checking", reason: null, official: OFFICIAL, integrity: I };
+
+  function hostOk() {
+    var l = location, h = (l.hostname || "").toLowerCase();
+    if (l.protocol === "file:") return true;                       // saved local copy / Windows app (file check still runs)
+    if (h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h === "::1") return true; // our own QA
+    if (l.protocol !== "https:") return false;
+    if (h === "appassets.androidplatform.net") return true;        // Android app's built-in address
+    if (h === "anthonyharvey0104.github.io" && /^\/ashen-depths(\/|$)/.test(l.pathname)) return true; // official page
+    return false;
+  }
+
+  /* ---- SHA-256 (WebCrypto, with a small fallback for contexts without crypto.subtle) ---- */
+  function hex(buf) { var b = new Uint8Array(buf), s = ""; for (var i = 0; i < b.length; i++) s += (b[i] < 16 ? "0" : "") + b[i].toString(16); return s; }
+  function sha256js(bytes) {
+    var K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    var n = bytes.length, total = ((n + 9 + 63) >> 6) << 6, m = new Uint8Array(total);
+    m.set(bytes); m[n] = 0x80;
+    var bits = n * 8, dv = new DataView(m.buffer);
+    dv.setUint32(total - 4, bits >>> 0); dv.setUint32(total - 8, Math.floor(bits / 4294967296));
+    var w = new Uint32Array(64);
+    for (var off = 0; off < total; off += 64) {
+      for (var t = 0; t < 16; t++) w[t] = dv.getUint32(off + t * 4);
+      for (t = 16; t < 64; t++) {
+        var x = w[t - 15], y = w[t - 2];
+        var s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+        var s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+        w[t] = (w[t - 16] + s0 + w[t - 7] + s1) >>> 0;
+      }
+      var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (t = 0; t < 64; t++) {
+        var S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+        var t1 = (h + S1 + ((e & f) ^ (~e & g)) + K[t] + w[t]) >>> 0;
+        var S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+        var t2 = (S0 + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    var out = ""; for (var i = 0; i < 8; i++) out += ("00000000" + H[i].toString(16)).slice(-8);
+    return out;
+  }
+  function sha256(bytes) {
+    try {
+      if (window.crypto && crypto.subtle && crypto.subtle.digest) return crypto.subtle.digest("SHA-256", bytes).then(hex, function () { return sha256js(bytes); });
+    } catch (e) { }
+    return Promise.resolve(sha256js(bytes));
+  }
+  function utf8(s) { return new TextEncoder().encode(s); }
+
+  function retrying() { try { return sessionStorage.getItem(RETRY_KEY) === "1"; } catch (e) { return false; } }
+  function flag(k, v) { try { if (v) sessionStorage.setItem(k, "1"); else sessionStorage.removeItem(k); } catch (e) { } }
+  function hasFlag(k) { try { return sessionStorage.getItem(k) === "1"; } catch (e) { return false; } }
+
+  // Errors: e.offline = no response at all (no network and not cached); e.http = server said no (404 ...).
+  function fetchBytes(url, mode) {
+    return fetch(url, { cache: mode || "default" }).then(function (r) {
+      if (!r.ok) throw Object.assign(new Error("HTTP " + r.status), { http: true });
+      return r.arrayBuffer();
+    }, function (err) { throw Object.assign(err || new Error("network"), { offline: true }); });
+  }
+  function cacheKeys() {
+    try { if (window.caches && caches.keys) return caches.keys().then(function (k) { return k.filter(function (x) { return /^ashen-depths-/.test(x); }); }, function () { return []; }); } catch (e) { }
+    return Promise.resolve([]);
+  }
+  /* Download a file fresh, skipping both the offline cache and the browser cache.
+   * A service worker (even an older one) answers from its cache first, so the cached copy
+   * is taken out first and PUT BACK if the download fails: an offline player never loses
+   * an offline copy because of this. On success the worker stores the fresh copy itself. */
+  function freshBytes(rel) {
+    var abs = new URL(rel, location.href).href.split("#")[0];
+    var saved = [];
+    return cacheKeys().then(function (keys) {
+      return Promise.all(keys.map(function (k) {
+        return caches.open(k).then(function (c) {
+          return c.match(abs, { ignoreSearch: true }).then(function (m) {
+            if (!m) return;
+            saved.push({ c: c, m: m });
+            return c.delete(abs, { ignoreSearch: true });
+          });
+        }).catch(function () { });
+      }));
+    }).then(function () {
+      return fetchBytes(abs, "reload");
+    }).then(function (buf) { return buf; }, function (err) {
+      return Promise.all(saved.map(function (x) { return x.c.put(abs, x.m).catch(function () { }); })).then(function () { throw err; });
+    });
+  }
+  /* fresh: download skipping caches; if there's no network, fall back to the normal (cached) copy
+   * but mark it, so a cached copy that doesn't match counts as "can't verify", not as a mismatch. */
+  function getBytes(url, fresh) {
+    if (!fresh) return fetchBytes(url, "default");
+    return freshBytes(url).catch(function (err) {
+      if (!(err && err.offline)) throw err;
+      return fetchBytes(url, "default").then(function (buf) { buf.__unconfirmed = true; return buf; });
+    });
+  }
+
+  /* ---- the warning panel ---- */
+  var CSS = "#ad-tamper{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box;" +
+    "background:radial-gradient(ellipse at center,#1d1430 0%,#07050c 75%);color:#e9e2ff;font-family:inherit}" +
+    "#ad-tamper .tp-card{max-width:560px;width:100%;box-sizing:border-box;padding:26px 24px 22px;border:2px solid #8c74d0;border-radius:16px;background:rgba(24,18,40,.96);text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.6)}" +
+    "#ad-tamper h1{margin:0 0 14px;font-size:clamp(22px,4.6vw,30px);line-height:1.2;color:#ffd27a;letter-spacing:.02em}" +
+    "#ad-tamper p{margin:0 0 10px;font-size:clamp(15px,3.6vw,18px);line-height:1.45;color:#d8d0f0}" +
+    "#ad-tamper p.tp-safe{color:#a8f0b0}" +
+    "#ad-tamper .tp-btns{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:18px}" +
+    "#ad-tamper button{min-width:200px;min-height:48px;font:inherit;font-size:17px;font-weight:700;color:#fff3d6;padding:10px 18px;border-radius:12px;border:2px solid #8c74d0;background:linear-gradient(#3d2f66,#241a40);cursor:pointer}" +
+    "#ad-tamper button:hover,#ad-tamper button:focus-visible,#ad-tamper button.tp-focus{outline:3px solid #ffe080;outline-offset:2px;border-color:#ffd060}" +
+    "#ad-tamper button[disabled]{opacity:.6;cursor:default}";
+
+  function showPanel(reason) {
+    G.status = "blocked"; G.reason = reason;
+    try { console.warn("Ashen Depths integrity check failed: " + reason); } catch (e) { }
+    if (document.getElementById("ad-tamper")) return;
+    var st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
+    var d = document.createElement("div");
+    d.id = "ad-tamper"; d.setAttribute("role", "alertdialog"); d.setAttribute("aria-labelledby", "ad-tamper-title");
+    d.setAttribute("data-reason", reason);
+    d.innerHTML = '<div class="tp-card">' +
+      '<h1 id="ad-tamper-title">This copy of Ashen Depths has been changed</h1>' +
+      "<p>Some of the game's files don't match the official version, so it won't start.</p>" +
+      '<p class="tp-safe">Your saved hero is safe. Nothing has been deleted or changed.</p>' +
+      "<p>To keep playing, get Ashen Depths again from the official page.</p>" +
+      '<div class="tp-btns"><button type="button" id="ad-tamper-retry">Try again</button>' +
+      '<button type="button" id="ad-tamper-official">Open the official page</button></div></div>';
+    (document.body || document.documentElement).appendChild(d);
+    var retry = document.getElementById("ad-tamper-retry"), off = document.getElementById("ad-tamper-official");
+    retry.addEventListener("click", tryAgain);
+    off.addEventListener("click", openOfficial);
+    try { retry.focus(); } catch (e) { }
+    padNav([retry, off]);
+  }
+
+  function openOfficial() {
+    try { if (window.ashenDesktop && typeof ashenDesktop.openOfficial === "function") { ashenDesktop.openOfficial(); return; } } catch (e) { }
+    try { if (window.AshenAndroid && typeof AshenAndroid.openOfficial === "function") { AshenAndroid.openOfficial(); return; } } catch (e) { }
+    location.href = OFFICIAL;
+  }
+
+  /* "Try again": reload and download the game files fresh (skip the offline cache once), then re-check.
+   * Cached copies are only replaced when a fresh copy actually arrives (see freshBytes). */
+  function tryAgain() {
+    var b = document.getElementById("ad-tamper-retry"); if (b) b.disabled = true;
+    flag(RETRY_KEY, true);
+    flag(RELOAD_KEY, false);
+    G.status = "retrying";
+    var pre = /^(code)$/.test(G.reason || "") ? freshBytes(location.href).catch(function () { }) : Promise.resolve();
+    pre.then(function () {
+      if (window.ashenDesktop && typeof ashenDesktop.retryCheck === "function") { ashenDesktop.retryCheck(); return; }
+      location.reload();
+    });
+  }
+  G.tryAgain = tryAgain;
+
+  /* Minimal controller support for the two buttons (the game's own pad code hasn't started). */
+  function padNav(btns) {
+    if (!navigator.getGamepads) return;
+    var idx = 0, prev = {};
+    function focus(i) { idx = (i + btns.length) % btns.length; btns.forEach(function (b, j) { b.classList.toggle("tp-focus", j === idx); }); try { btns[idx].focus(); } catch (e) { } }
+    function tick() {
+      if (!document.getElementById("ad-tamper")) return;
+      var pads = []; try { pads = navigator.getGamepads() || []; } catch (e) { }
+      for (var k = 0; k < pads.length; k++) {
+        var p = pads[k]; if (!p || !p.buttons) continue;
+        var down = function (i) { return !!(p.buttons[i] && p.buttons[i].pressed); };
+        var ax = p.axes && p.axes.length ? p.axes[0] : 0, ay = p.axes && p.axes.length > 1 ? p.axes[1] : 0;
+        var now = { a: down(0), next: down(15) || down(13) || ax > 0.6 || ay > 0.6, prev: down(14) || down(12) || ax < -0.6 || ay < -0.6 };
+        var was = prev[k] || {};
+        if (now.next && !was.next) focus(idx + 1);
+        if (now.prev && !was.prev) focus(idx - 1);
+        if (now.a && !was.a) btns[idx].click();
+        prev[k] = now;
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  /* ---- start the game once everything matches ---- */
+  function runBlocks(threeText) {
+    var blocks = document.querySelectorAll("script[data-ad-code]");
+    function go() {
+      // The game was written to start on DOMContentLoaded, after all of its code has run.
+      // That event has already fired, so while the blocks run we report "loading" and hold
+      // their DOMContentLoaded listeners, then call them in order once every block has run.
+      var queued = [], realAdd = document.addEventListener, hadOwn = Object.prototype.hasOwnProperty.call(document, "readyState");
+      try { Object.defineProperty(document, "readyState", { configurable: true, get: function () { return "loading"; } }); } catch (e) { }
+      document.addEventListener = function (type, fn, opts) {
+        if (type === "DOMContentLoaded") { queued.push(fn); return; }
+        return realAdd.call(document, type, fn, opts);
+      };
+      try {
+        for (var i = 0; i < blocks.length; i++) {
+          var s = document.createElement("script");
+          s.textContent = blocks[i].textContent;
+          blocks[i].parentNode.insertBefore(s, blocks[i].nextSibling);
+        }
+      } finally {
+        document.addEventListener = realAdd;
+        if (!hadOwn) { try { delete document.readyState; } catch (e) { } }
+      }
+      var ev = new Event("DOMContentLoaded");
+      for (var j = 0; j < queued.length; j++) {
+        try { if (typeof queued[j] === "function") queued[j].call(document, ev); else if (queued[j] && queued[j].handleEvent) queued[j].handleEvent(ev); }
+        catch (err) { setTimeout(function (e) { return function () { throw e; }; }(err), 0); }
+      }
+      G.status = "ok";
+    }
+    if (threeText != null) {
+      var t = document.createElement("script"); t.textContent = threeText; document.head.appendChild(t); go();
+    } else {
+      // file:// in Chromium can't read files with fetch; load three.js normally (the code check above still ran).
+      var t2 = document.createElement("script"); t2.src = "assets/three.js";
+      t2.onload = go; t2.onerror = go; document.head.appendChild(t2);
+    }
+  }
+
+  /* Check three.js and the asset list. Resolves { bad: null | {kind, what}, three }.
+   * kind: "mismatch" (arrived, doesn't match), "offline" (couldn't be downloaded), "missing" (server error). */
+  function checkFiles(fresh) {
+    var out = { bad: null, three: null };
+    function fail(kind, what) { out.bad = { kind: kind, what: what }; return out; }
+    function kindOf(err) { return err && err.http ? "missing" : "offline"; }
+    return getBytes("assets/three.js", fresh).then(function (buf) {
+      return sha256(buf).then(function (th) {
+        if (th !== I.three) return fail(buf.__unconfirmed ? "offline" : "mismatch", "three");
+        out.three = buf;
+        return getBytes("assets/manifest.json", fresh).then(function (mb) {
+          return sha256(mb).then(function (mh) { return mh !== I.manifest ? fail(mb.__unconfirmed ? "offline" : "mismatch", "manifest") : out; });
+        }, function (err) { return fail(kindOf(err), "manifest"); });
+      });
+    }, function (err) {
+      // A local file opened in Chromium (file://) can't fetch at all; the code check still ran.
+      if (location.protocol === "file:" && !(err && err.http)) { G.unverifiedFiles = true; return out; }
+      return fail(kindOf(err), "three");
+    });
+  }
+
+  // Resolves null (start the game), a reason string (show the warning) or "reloading".
+  function check() {
+    if (!hostOk()) return Promise.resolve("host");
+    try { if (window.AshenAndroid && typeof AshenAndroid.signatureOk === "function" && !AshenAndroid.signatureOk()) return Promise.resolve("signature"); } catch (e) { }
+    var blocks = document.querySelectorAll("script[data-ad-code]"), parts = [];
+    for (var i = 0; i < blocks.length; i++) parts.push(blocks[i].textContent);
+    if (!blocks.length) return Promise.resolve("code");
+    return sha256(utf8(parts.join("\n\0\n"))).then(function (h) {
+      if (h !== I.code) {
+        // The page itself may be a stale cached copy: download it fresh and reload once.
+        if (hasFlag(RELOAD_KEY) || location.protocol === "file:") return "code";
+        return freshBytes(location.href).then(function () { flag(RELOAD_KEY, true); location.reload(); return "reloading"; }, function () { return "code"; });
+      }
+      var first = retrying();
+      return checkFiles(first).then(function (r) {
+        if (!r.bad || first) return r;
+        // Any problem: download the checked files fresh (skipping the offline cache) and check again
+        // before showing anything. This fixes a new page paired with an older cached file after an update.
+        G.autoRecheck = { first: r.bad.kind + ":" + r.bad.what };
+        return checkFiles(true).then(function (r2) { G.autoRecheck.second = r2.bad ? r2.bad.kind + ":" + r2.bad.what : "ok"; return r2; });
+      }).then(function (r) {
+        if (!r.bad) { G.threeText = r.three ? new TextDecoder().decode(r.three) : null; return null; }
+        if (r.bad.kind !== "mismatch" && CANT_VERIFY === "play") {
+          // Couldn't verify (e.g. offline with a partial cache): keep playing. three.js is only
+          // used from our download when it matched; otherwise the page loads it normally.
+          G.unverifiedFiles = r.bad.kind + "-" + r.bad.what;
+          G.threeText = r.three ? new TextDecoder().decode(r.three) : null;
+          return null;
+        }
+        return r.bad.kind === "mismatch" ? r.bad.what : r.bad.kind + "-" + r.bad.what; // e.g. "manifest", "offline-manifest"
+      });
+    });
+  }
+
+  // The code blocks come after this script in the page, so wait until the page is parsed.
+  function start() {
+    check().then(function (reason) {
+      if (reason === "reloading") return;
+      G.retried = retrying();
+      flag(RETRY_KEY, false);
+      if (reason) { showPanel(reason); return; }
+      flag(RELOAD_KEY, false);
+      var three = G.threeText; delete G.threeText;
+      runBlocks(three != null ? three : null);
+    }, function (e) {
+      G.error = String(e && e.message || e); flag(RETRY_KEY, false);
+      if (CANT_VERIFY === "play") { G.unverifiedFiles = "error"; runBlocks(null); } else showPanel("error");
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();
+
+</script>
+<script type="text/x-ashen-code" data-ad-code>
 /* __THREE_START__ */
 /* __THREE_END__ */
 </script>
-<script>
+<script type="text/x-ashen-code" data-ad-code>
 /* __ART_EMBED_START__ */
 window.__AD64_EXTERNAL_ASSETS = true;
 window.__AD64_ASSET_BASE = "assets/";
@@ -257,17 +574,17 @@ const ART_SOURCES = {};
 var KEY_ART = "";
 /* __ART_EMBED_END__ */
 </script>
-<script>
+<script type="text/x-ashen-code" data-ad-code>
 /* __GALLERY_EMBED_START__ */
 const GALLERY_EMBED = [];
 /* __GALLERY_EMBED_END__ */
 </script>
-<script>
+<script type="text/x-ashen-code" data-ad-code>
 /* __AUDIO_EMBED_START__ */
 const AUDIO_EMBED = {};
 /* __AUDIO_EMBED_END__ */
 </script>
-<script>
+<script type="text/x-ashen-code" data-ad-code>
 /* __GAME_START__ */
 "use strict";
 /* ==========================================================================
@@ -297,7 +614,7 @@ const SAVE_KEY = "ashenDepths64.save.v1";
 const SAVE_KEY_V2 = "ashenDepths64.save.v2";
 const SAVE_KEY_V3 = "ashenDepths64.save.v3";
 const SAVE_KEY_V1_BAK = "ashenDepths64.save.v1.bak";
-const GAME_VERSION = "1.9";
+const GAME_VERSION = "2.0";
 // WASD_STRAFE is flipped by 64/build.py: false for web/Android (A/D turn, Q/E strafe),
 // true for Windows (--layout windows: A/D strafe, Q/E turn, version 3.3).
 const WASD_STRAFE = false;
@@ -3570,7 +3887,8 @@ function drawMinimap(g, x, y, S) {
   // hint pip
   const hintSize = Math.max(10, Math.round(S / 14));
   g.fillStyle = "rgba(240,224,160,0.8)"; g.font = hintSize + "px Trebuchet MS,sans-serif"; g.textAlign = "center";
-  g.fillText(SHOW_TOUCH ? "tap to enlarge" : "N enlarge", x + S / 2, y + S - 4);
+  const mmHint = (typeof padMinimapHint === "function" && padMinimapHint()) || (SHOW_TOUCH ? "tap to enlarge" : "N enlarge");
+  if (!(typeof padTxt === "function" && padTxt(g, mmHint, x + S / 2, y + S - 4 - hintSize * 0.35, "rgba(240,224,160,0.9)", hintSize, "center", "raw"))) g.fillText(mmHint, x + S / 2, y + S - 4);
 }
 function drawBigMap() {
   const c = $("map-big"); if (!c || !player || !tiles) return;
@@ -3753,7 +4071,7 @@ function drawHUD(dt) {
   g.font = `${fs - 1}px "Trebuchet MS","Segoe UI",Verdana,sans-serif`;
   const recent = mapOpen ? [] : msgs.slice(-4); let my = H - safe.b * (SHOW_TOUCH && !LANDSCAPE_TOUCH ? 0 : 1) - 10;
   const hint = facingHint();
-  if (hint) { g.font = `bold ${fs}px "Trebuchet MS","Segoe UI",Verdana,sans-serif`; const hw = Math.min(g.measureText(hint).width + 20, W - 20); const lines = wrapLines(g, hint, hw - 16); const hh = lines.length * (fs + 4) + 8; const hy = H * 0.62; panel(g, W / 2 - hw / 2, hy, hw, hh, 0.6); lines.forEach((ln, i) => txt(g, ln, W / 2, hy + 4 + (fs + 4) * (i + 0.5), "#f4e8c8", "center", fs)); }
+  if (hint) { g.font = `bold ${fs}px "Trebuchet MS","Segoe UI",Verdana,sans-serif`; const hw = Math.min(g.measureText(hint).width + 20, W - 20); const lines = wrapLines(g, hint, hw - 16); const hh = lines.length * (fs + 4) + 8; const hy = H * 0.62; panel(g, W / 2 - hw / 2, hy, hw, hh, 0.6); lines.forEach((ln, i) => { const ly = hy + 4 + (fs + 4) * (i + 0.5); if (!(typeof padTxt === "function" && padTxt(g, ln, W / 2, ly, "#f4e8c8", fs, "center"))) txt(g, ln, W / 2, ly, "#f4e8c8", "center", fs); }); }
   g.font = `${fs - 1}px "Trebuchet MS","Segoe UI",Verdana,sans-serif`;
   const rendered = [];
   const wrapW = Math.round(mx1 - mx0 - 12), wrapKey = wrapW + ":" + fs;
@@ -8298,6 +8616,8 @@ if (typeof window !== "undefined" && window.__AD64) {
   }
   window.showLorePage = showLorePage;
   window.openLoreList = openLoreList;
+  // v2.0 Journal (v47.js) reads the lore tables and helpers from here.
+  window.AD_LORE = { pages: LORE_PAGES, scraps: SCRAPS, showLorePage: showLorePage, storyBosses: STORY_BOSSES };
 
   function makeScrapItem(s) {
     return { uid: newUid(), kind: "scrap", sub: s.id, qty: 1, rarity: "uncommon", name: s.title, desc: s.body, icon: "item_scroll", scrap: s.id };
@@ -8726,6 +9046,1655 @@ if (typeof window !== "undefined" && window.__AD64) {
     __AD64.pickDungeonMonster = window.pickDungeonMonster;
     __AD64.packMonsterType = window.packMonsterType;
   }
+})();
+
+/* Ashen Depths v2.0 — Journal (approved by Anthony 2026-11-30).
+   - Lore notes go straight into the Journal on pickup and never take bag slots.
+   - Notes already sitting in an old save's bag migrate into the Journal on load.
+   - Boss lore pages appear in the Journal too (unlock behaviour unchanged).
+   - "N of 33 found" counter; entries grouped by the place they were found.
+   - Conquered section: each major dungeon with a check mark and the date cleared
+     (old saves: "Cleared" without a date). Cleared entrances get a check on the map.
+   - J opens it on Windows only; the pause-menu Journal button works everywhere.
+   Save v3 compatible: one optional field, world.conqueredAt { dungeonId: ms }.
+   Loaded after v46.js. */
+(function () {
+  "use strict";
+  const L = () => window.AD_LORE || { pages: {}, scraps: [], storyBosses: [] };
+
+  /* ---- data ---- */
+  function placeList() {
+    const out = [{ key: "town", name: "Dawnhollow" }, { key: "overworld", name: "The Ashen Road" }];
+    for (const d of BOSS_DUNGEONS) out.push({ key: "d:" + d.id, name: d.name, dungeon: d });
+    out.push({ key: "cave", name: "Caves" });
+    return out;
+  }
+  function dungeonForBoss(bossId) { return BOSS_DUNGEONS.find(d => (d.boss || d.id) === bossId) || null; }
+  function scrapPlace(s) {
+    if (s.zone === "dungeon" && s.dung) return "d:" + s.dung;
+    if (s.zone === "town" || s.zone === "overworld" || s.zone === "cave") return s.zone;
+    return "cave";
+  }
+  function bossPlace(id) { const d = dungeonForBoss(id); return d ? "d:" + d.id : "cave"; }
+  function journalTotal() { return Object.keys(L().pages).length + L().scraps.length; }
+  function foundPages() { const P = L().pages; return ((world && world.lorePages) || []).filter((id, i, a) => P[id] && a.indexOf(id) === i); }
+  function foundScraps() { const S = L().scraps; return ((world && world.scrapsFound) || []).filter((id, i, a) => S.some(s => s.id === id) && a.indexOf(id) === i); }
+  function journalCount() { return foundPages().length + foundScraps().length; }
+
+  function journalGroups() {
+    const P = L().pages, S = L().scraps;
+    const groups = placeList().map(p => ({ key: p.key, name: p.name, total: 0, entries: [] }));
+    const byKey = {}; groups.forEach(g => { byKey[g.key] = g; });
+    Object.keys(P).forEach(id => { const g = byKey[bossPlace(id)]; if (g) g.total++; });
+    S.forEach(s => { const g = byKey[scrapPlace(s)]; if (g) g.total++; });
+    foundPages().forEach(id => { const g = byKey[bossPlace(id)]; if (g) g.entries.push({ kind: "page", id, title: P[id].title, body: P[id].body }); });
+    const fs = foundScraps();
+    S.forEach(s => { if (fs.indexOf(s.id) >= 0) { const g = byKey[scrapPlace(s)]; if (g) g.entries.push({ kind: "note", id: s.id, title: s.title, body: s.body }); } });
+    return groups.filter(g => g.entries.length);
+  }
+
+  function conqueredList() {
+    const at = (world && world.conqueredAt) || {};
+    return BOSS_DUNGEONS.filter(d => {
+      if (d.id !== "boss6") return true;
+      return (typeof postStoryUnlocked === "function" && postStoryUnlocked()) || isBossBeaten(d.boss || d.id);
+    }).map(d => {
+      const cleared = isBossBeaten(d.boss || d.id);
+      const t = cleared && typeof at[d.id] === "number" && at[d.id] > 0 ? at[d.id] : null;
+      return { id: d.id, name: d.name, cleared, date: t };
+    });
+  }
+  function fmtDate(t) {
+    try { return new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); }
+    catch (e) { return new Date(t).toDateString(); }
+  }
+
+  /* ---- notes go to the Journal, not the bag ---- */
+  function addNoteToJournal(id, item, opts) {
+    world.scrapsFound = world.scrapsFound || [];
+    const s = L().scraps.find(x => x.id === id) || { id, title: (item && item.name) || "A note", body: (item && (item.desc || item.body)) || "" };
+    const isNew = world.scrapsFound.indexOf(id) < 0;
+    if (isNew) world.scrapsFound.push(id);
+    if (opts && opts.silent) return isNew;
+    if (L().showLorePage) L().showLorePage({ title: s.title, body: s.body });
+    msg(isNew ? "Added to your Journal: " + s.title + "." : "Already in your Journal: " + s.title + ".", "#e0d0a0");
+    if (SFX.pickup) SFX.pickup();
+    return isNew;
+  }
+  const _pickupAt = window.pickupAt;
+  window.pickupAt = function (x, y) {
+    const notes = (floorItems || []).filter(f => f.x === x && f.y === y && f.item && f.item.kind === "scrap");
+    for (const f of notes) {
+      removeSprite(f.mesh); removeSprite(f.glow);
+      const i = floorItems.indexOf(f); if (i >= 0) floorItems.splice(i, 1);
+      addNoteToJournal(f.item.scrap || f.item.sub, f.item);
+    }
+    return _pickupAt.apply(this, arguments);
+  };
+  // Old saves: lore notes picked up before v2.0 sit in the bag. Move them into the Journal.
+  function migrateBagNotes() {
+    if (!player || !Array.isArray(player.inv)) return 0;
+    const known = L().scraps;
+    let moved = 0;
+    player.inv = player.inv.filter(it => {
+      if (!it || it.kind !== "scrap") return true;
+      const id = it.scrap || it.sub;
+      if (!id || !known.some(s => s.id === id)) return true; // unknown: leave it in the bag (never lose data)
+      addNoteToJournal(id, it, { silent: true });
+      moved++;
+      return false;
+    });
+    return moved;
+  }
+
+  /* ---- conquered dates ---- */
+  const _killEnt = window.killEnt;
+  window.killEnt = function (e, killer) {
+    const before = {};
+    if (e && e.isBoss) BOSS_DUNGEONS.forEach(d => { before[d.id] = isBossBeaten(d.boss || d.id); });
+    const r = _killEnt.apply(this, arguments);
+    if (e && e.isBoss) {
+      world.conqueredAt = world.conqueredAt || {};
+      BOSS_DUNGEONS.forEach(d => {
+        if (!before[d.id] && isBossBeaten(d.boss || d.id) && !world.conqueredAt[d.id]) world.conqueredAt[d.id] = Date.now();
+      });
+    }
+    return r;
+  };
+
+  /* ---- save / load ---- */
+  const _attach = window.attachRetirementSave;
+  window.attachRetirementSave = function (payload) {
+    if (typeof _attach === "function") _attach(payload);
+    if (payload && payload.world) {
+      const at = (world && world.conqueredAt) || {};
+      const clean = {};
+      Object.keys(at).forEach(k => { if (typeof at[k] === "number" && at[k] > 0) clean[k] = at[k]; });
+      payload.world.conqueredAt = clean;
+    }
+  };
+  const _applySave = window.applySave;
+  window.applySave = function (d) {
+    const r = _applySave.apply(this, arguments);
+    const src = d && d.world && d.world.conqueredAt;
+    world.conqueredAt = {};
+    if (src && typeof src === "object") Object.keys(src).forEach(k => { if (typeof src[k] === "number" && src[k] > 0) world.conqueredAt[k] = src[k]; });
+    const moved = migrateBagNotes();
+    if (moved) msg(moved + (moved === 1 ? " note moved" : " notes moved") + " from your pack into your Journal.", "#e0d0a0");
+    return r;
+  };
+
+  /* ---- map check marks on cleared dungeon entrances ---- */
+  const _paint = window.paintMinimapTiles;
+  window.paintMinimapTiles = function (g, x, y, W, H, cell, ox, oy, radius, opts) {
+    const r = _paint.apply(this, arguments);
+    try {
+      if (worldZone === "overworld") {
+        opts = opts || {};
+        for (const pr of portals) {
+          if (!pr || !pr.id || (pr.kind !== "dungeon" && pr.kind !== "locked") || !inB(pr.x, pr.y)) continue;
+          const d = BOSS_DUNGEONS.find(b => b.id === pr.id);
+          if (!d || !isBossBeaten(d.boss || d.id)) continue;
+          if (!opts.skipExplored && !(explored[pr.y] && explored[pr.y][pr.x])) continue;
+          drawCheck(g, ox + (pr.x + 0.9) * cell, oy + (pr.y + 0.1) * cell, Math.max(5, cell * 0.5));
+        }
+      }
+    } catch (e) { }
+    return r;
+  };
+  function drawCheck(g, cx, cy, rad) {
+    g.save();
+    g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2);
+    g.fillStyle = "#18361c"; g.fill();
+    g.lineWidth = Math.max(1, rad * 0.22); g.strokeStyle = "#90f090"; g.stroke();
+    g.beginPath();
+    g.moveTo(cx - rad * 0.48, cy + rad * 0.02); g.lineTo(cx - rad * 0.12, cy + rad * 0.4); g.lineTo(cx + rad * 0.52, cy - rad * 0.38);
+    g.lineWidth = Math.max(1.5, rad * 0.3); g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = "#d8ffd0"; g.stroke();
+    g.restore();
+  }
+  window.journalMapChecks = function () {
+    // test helper: which entrances on this map would show a check
+    if (worldZone !== "overworld") return [];
+    return portals.filter(pr => pr && pr.id && (pr.kind === "dungeon" || pr.kind === "locked")).filter(pr => { const d = BOSS_DUNGEONS.find(b => b.id === pr.id); return d && isBossBeaten(d.boss || d.id); }).map(pr => pr.id);
+  };
+
+  /* ---- UI ---- */
+  let fromPause = false;
+  function esc(t) { return String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+  function ensureJournalDom() {
+    if ($("ov-journal")) return;
+    const st = document.createElement("style");
+    st.textContent = "#ov-journal .panel{max-width:560px;text-align:left;display:flex;flex-direction:column;max-height:100%;padding:14px 16px}" +
+      "#ov-journal h2{text-align:center;margin-bottom:2px}#jr-count{text-align:center;margin:2px 0 8px}" +
+      "#jr-list,#jr-read{overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;flex:1 1 auto;min-height:0;max-height:62vh;padding-right:4px}" +
+      ".jr-h{color:#ffd890;font-size:15px;font-weight:700;letter-spacing:1px;margin:12px 0 4px;border-bottom:1px solid #5a4a88;padding-bottom:3px;display:flex;justify-content:space-between;gap:8px}" +
+      ".jr-h small{color:#9a8ac0;font-weight:400;font-size:12px}" +
+      ".jr-e{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;margin:4px 0;padding:8px 12px;border-radius:9px;border:1px solid #5a4a88;background:#221a3c;color:#f0e6c8;font:inherit;font-size:15px;text-align:left;cursor:pointer}" +
+      ".jr-e:hover,.jr-e:focus{border-color:#c0a8ff;outline:none;background:#2c2250}.jr-e .k{color:#9a8ac0;font-size:12px;margin-left:auto}" +
+      ".jr-c{display:flex;align-items:center;gap:10px;min-height:40px;margin:3px 0;padding:6px 10px;border-radius:9px;background:#18122c;color:#cfc4e8;font-size:15px}" +
+      ".jr-c .m{width:24px;height:24px;border-radius:50%;border:2px solid #5a4a88;display:inline-flex;align-items:center;justify-content:center;font-weight:900;flex:none}" +
+      ".jr-c.done{color:#f0e6c8}.jr-c.done .m{border-color:#90f090;background:#18361c;color:#d8ffd0}.jr-c .dt{margin-left:auto;color:#a8e0a0;font-size:13px;text-align:right}.jr-c:not(.done) .dt{color:#7a7090}" +
+      "#jr-read h3{color:#ffd890;font-size:19px;margin:4px 0 8px}#jr-read-place{color:#9a8ac0;font-size:12px;margin-bottom:8px}#jr-read-text{white-space:pre-wrap;color:#e8dcc0;font-size:15px;line-height:1.5}" +
+      "#ov-journal .jr-btns{display:flex;gap:8px;justify-content:center;margin-top:10px}#ov-journal .jr-btns .btn{margin:0;max-width:220px}" +
+      "#jr-empty{color:#9a8ac0;font-size:14px;margin:10px 0}";
+    document.head.appendChild(st);
+    const ov = document.createElement("div");
+    ov.className = "ov"; ov.id = "ov-journal";
+    ov.innerHTML = '<div class="panel"><h2>Journal</h2><div class="sub" id="jr-count"></div>' +
+      '<div id="jr-list"></div><div id="jr-read" style="display:none"><div id="jr-read-place"></div><h3 id="jr-read-title"></h3><div id="jr-read-text"></div></div>' +
+      '<div class="jr-btns"><button class="btn" id="b-jr-back" style="display:none">Back</button><button class="btn" id="b-journal-close">Close</button></div></div>';
+    document.body.appendChild(ov);
+    $("b-journal-close").addEventListener("click", closeJournal);
+    $("b-jr-back").addEventListener("click", showList);
+  }
+  function renderJournal() {
+    ensureJournalDom();
+    $("jr-count").textContent = journalCount() + " of " + journalTotal() + " found";
+    let h = '<div class="jr-h">Conquered</div>';
+    for (const c of conqueredList()) {
+      h += '<div class="jr-c' + (c.cleared ? " done" : "") + '" data-conq="' + esc(c.id) + '"><span class="m">' + (c.cleared ? "✓" : "") + "</span><span>" + esc(c.name) + '</span><span class="dt">' +
+        (c.cleared ? (c.date ? "Cleared " + esc(fmtDate(c.date)) : "Cleared") : "Not yet") + "</span></div>";
+    }
+    const groups = journalGroups();
+    if (!groups.length) h += '<div class="jr-h">Notes</div><div id="jr-empty">No notes yet. Lore notes you find will be kept here.</div>';
+    for (const g of groups) {
+      h += '<div class="jr-h" data-place="' + esc(g.key) + '">' + esc(g.name) + "<small>" + g.entries.length + " of " + g.total + "</small></div>";
+      for (const e of g.entries) h += '<button class="jr-e" data-kind="' + e.kind + '" data-id="' + esc(e.id) + '" data-place="' + esc(g.key) + '"><span>' + esc(e.title) + '</span><span class="k">' + (e.kind === "page" ? "Boss page" : "Note") + "</span></button>";
+    }
+    const list = $("jr-list");
+    list.innerHTML = h;
+    list.querySelectorAll(".jr-e").forEach(b => b.addEventListener("click", () => readEntry(b.getAttribute("data-kind"), b.getAttribute("data-id"), b.getAttribute("data-place"))));
+  }
+  function readEntry(kind, id, placeKey) {
+    const P = L().pages, S = L().scraps;
+    const e = kind === "page" ? P[id] : S.find(s => s.id === id);
+    if (!e) return;
+    const pl = placeList().find(p => p.key === placeKey);
+    $("jr-read-place").textContent = (pl ? pl.name : "") + (kind === "page" ? " · Boss page" : " · Note");
+    $("jr-read-title").textContent = e.title;
+    $("jr-read-text").textContent = e.body;
+    showList._scroll = $("jr-list").scrollTop;
+    $("jr-list").style.display = "none"; $("jr-read").style.display = ""; $("jr-read").scrollTop = 0;
+    $("b-jr-back").style.display = "";
+    if (SFX.ui) SFX.ui();
+  }
+  function showList() {
+    $("jr-read").style.display = "none"; $("jr-list").style.display = ""; $("b-jr-back").style.display = "none";
+    if (showList._scroll != null) $("jr-list").scrollTop = showList._scroll;
+  }
+  function journalOpen() { const o = $("ov-journal"); return !!(o && o.classList.contains("show")); }
+  function openJournal() {
+    if (!player) return;
+    migrateBagNotes();
+    if (mapOpen && typeof closeMap === "function") closeMap(true);
+    fromPause = mode === "paused";
+    renderJournal(); showList();
+    $("jr-list").scrollTop = 0;
+    showOverlay("ov-journal");
+    if (SFX.ui) SFX.ui();
+  }
+  function closeJournal() {
+    if (!journalOpen()) return;
+    if (fromPause && mode === "paused") showOverlay("ov-pause");
+    else hideOverlaySafe("ov-journal");
+    fromPause = false;
+    if (SFX.ui) SFX.ui();
+  }
+
+  function bindPauseButton() {
+    const old = $("b-lore");
+    if (!old || old._journal) return;
+    const b = old.cloneNode(false); // drop the old Lore listener
+    b._journal = true; b.textContent = "Journal"; b.style.display = "";
+    b.addEventListener("click", openJournal);
+    old.parentNode.replaceChild(b, old);
+  }
+  const _togglePause = window.togglePause;
+  window.togglePause = function () {
+    const r = _togglePause.apply(this, arguments);
+    bindPauseButton();
+    const b = $("b-lore"); if (b) b.style.display = "";
+    return r;
+  };
+
+  // J opens the Journal on Windows only (WASD_STRAFE marks the Windows build). Esc closes it everywhere.
+  window.addEventListener("keydown", e => {
+    const code = e.code;
+    if (journalOpen()) {
+      if (code === "Escape" || (WASD_STRAFE && code === "KeyJ")) closeJournal();
+      else if (code === "Backspace" && $("jr-read").style.display !== "none") showList();
+      if (code !== "KeyM") { e.preventDefault(); e.stopImmediatePropagation(); }
+      return;
+    }
+    if (!WASD_STRAFE || code !== "KeyJ") return;
+    if (!player || (mode !== "play" && mode !== "paused")) return;
+    if ($("confirm") && $("confirm").classList.contains("show")) return;
+    if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    openJournal();
+  }, true);
+
+  Object.assign(window, { openJournal, closeJournal, journalOpen, journalCount, journalTotal, journalGroups, conqueredList, migrateBagNotes });
+
+  function bootV47() { ensureJournalDom(); bindPauseButton(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bootV47);
+  else bootV47();
+  setTimeout(bootV47, 0);
+})();
+
+/* Ashen Depths v2.0 — controller support (approved by Anthony 2026-11-30).
+   Layout (by the label printed on the button):
+     Left stick / D-pad  forward/back + turn (90-degree steps, like the keys)
+     LB / RB (L1/R1, L/R) strafe     A (Cross) attack / confirm    B (Circle) back / close
+     X (Square) talk     Y (Triangle) inventory     RT (R2, ZR) drink potion
+     LT (L2, ZL) wait a turn (added by Anthony 2026-11-30)
+     Start (Menu/Options/+) pause    Select (View/Create/−) map
+   No rumble. Nintendo controllers report buttons by position, so A/B and X/Y are swapped
+   back to match their printed labels (the button marked A always confirms).
+   Menus: D-pad / stick move a visible highlight on every overlay; A presses, B goes back.
+   Hints switch to Art Bot's controller icons (art/ui/pad/) while a controller was the last input.
+   Loaded after v47.js. */
+(function () {
+  "use strict";
+  const DEAD = 0.5, MOVE_REPEAT = 300, TURN_REPEAT = 420, MENU_DELAY = 380, MENU_REPEAT = 140;
+  const STD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, SELECT: 8, START: 9, DU: 12, DD: 13, DL: 14, DR: 15 };
+  const NIN = Object.assign({}, STD, { A: 1, B: 0, X: 3, Y: 2 });
+  const GLYPHS = {
+    xbox: { A: "A", B: "B", X: "X", Y: "Y", LB: "LB", RB: "RB", LT: "LT", RT: "RT", SELECT: "View", START: "Menu", DPAD: "D-pad", LS: "L-stick" },
+    ps: { A: "✕", B: "○", X: "□", Y: "△", LB: "L1", RB: "R1", LT: "L2", RT: "R2", SELECT: "Create", START: "Options", DPAD: "D-pad", LS: "L-stick" },
+    nintendo: { A: "A", B: "B", X: "X", Y: "Y", LB: "L", RB: "R", LT: "ZL", RT: "ZR", SELECT: "−", START: "+", DPAD: "D-pad", LS: "L-stick" }
+  };
+  let inputMode = "other"; // "pad" while a controller was the last thing used
+  let family = "xbox";
+  let padIndex = -1;
+  const held = {};     // logical -> { since, next }
+  let focusEl = null, focusOv = null;
+  let running = false;
+
+  function familyOf(id) {
+    id = String(id || "");
+    if (/xbox|xinput|045e/i.test(id)) return "xbox";
+    if (/054c|playstation|dualshock|dualsense/i.test(id) || /^wireless controller/i.test(id)) return "ps"; // Sony pads also report "Wireless Controller"
+    if (/057e|nintendo|pro controller|joy-?con/i.test(id)) return "nintendo";
+    return "xbox";
+  }
+  function glyph(b) { return (GLYPHS[family] || GLYPHS.xbox)[b] || b; }
+  // Art Bot's icons (art/ui/pad/, approved by Anthony 2026-11-30). Text pill only if an icon fails to load.
+  const WIDE = { LB: 1, RB: 1, LT: 1, RT: 1, SELECT: 1, START: 1 };
+  function iconKey(b) {
+    if (b === "DPAD") return "dpad";
+    if (b === "LS") return "lstick";
+    return family + "_" + b.toLowerCase();
+  }
+  function iconURL(b) { const k = iconKey(b); return (typeof ART_EMBED !== "undefined" && ART_EMBED && ART_EMBED[k]) || ""; }
+  const PAD_IMG = {};
+  function iconImg(b) {
+    const k = iconKey(b), u = iconURL(b);
+    if (!u) return null;
+    let im = PAD_IMG[k];
+    if (!im) { im = PAD_IMG[k] = new Image(); im.onerror = () => { im._bad = true; }; im.src = u; }
+    return im.complete && im.naturalWidth && !im._bad ? im : null;
+  }
+  function preloadIcons() { ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "SELECT", "START", "DPAD", "LS"].forEach(iconImg); }
+  function esc(t) { return String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+  function gHTML(b) {
+    const u = iconURL(b);
+    if (u) return '<img class="padi' + (WIDE[b] ? " wide" : "") + '" data-pad="' + b + '" src="' + esc(u) + '" alt="' + esc(glyph(b)) + '" title="' + esc(glyph(b)) + '" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'padg\',textContent:this.alt}))">';
+    return '<span class="padg" data-pad="' + b + '">' + glyph(b) + "</span>";
+  }
+  function gText(b) { return "[" + glyph(b) + "]"; }
+  // Canvas token: drawn as the icon by padTxt(), or as [glyph] text if the icon isn't ready.
+  const T0 = "\uE000", T1 = "\uE001";
+  function gTok(b) { return T0 + b + T1; }
+  window.padTxt = function (g, s, x, y, color, size, align, raw) {
+    s = String(s == null ? "" : s);
+    if (s.indexOf(T0) < 0) return false;
+    const parts = [];
+    s.split(T0).forEach((chunk, i) => {
+      if (i === 0) { if (chunk) parts.push({ t: chunk }); return; }
+      const j = chunk.indexOf(T1);
+      const b = j >= 0 ? chunk.slice(0, j) : chunk, rest = j >= 0 ? chunk.slice(j + 1) : "";
+      const im = iconImg(b);
+      parts.push(im ? { im, b } : { t: gText(b) });
+      if (rest) parts.push({ t: rest });
+    });
+    if (!raw) g.font = "bold " + size + 'px "Trebuchet MS","Segoe UI",Verdana,sans-serif';
+    const h = Math.round(size * 1.45);
+    let total = 0;
+    parts.forEach(p => { p.w = p.im ? Math.round(h * p.im.naturalWidth / p.im.naturalHeight) : g.measureText(p.t).width; total += p.w; });
+    let cx = align === "center" ? x - total / 2 : x;
+    g.textAlign = "left"; g.textBaseline = "middle";
+    for (const p of parts) {
+      if (p.im) g.drawImage(p.im, cx, y - h / 2, p.w, h);
+      else if (raw) { g.fillStyle = color; g.fillText(p.t, cx, y); }
+      else { g.fillStyle = "rgba(0,0,0,0.75)"; g.fillText(p.t, cx + 1, y + 1.5); g.fillStyle = color; g.fillText(p.t, cx, y); }
+      cx += p.w;
+    }
+    return true;
+  };
+  window.padIconURL = iconURL; window.padIconKey = iconKey;
+  window.padGlyph = glyph; window.padGlyphHTML = gHTML; window.padGlyphText = gText;
+  window.padActive = () => inputMode === "pad";
+  window.padFamily = () => family;
+
+  /* ---- styles ---- */
+  function ensureCss() {
+    if (document.getElementById("pad-css")) return;
+    const st = document.createElement("style"); st.id = "pad-css";
+    st.textContent =
+      ".padi{height:1.75em;width:1.75em;vertical-align:middle;margin:0 .1em;object-fit:contain}.padi.wide{width:2.62em}" +
+      ".padg{display:inline-flex;align-items:center;justify-content:center;min-width:1.7em;height:1.6em;padding:0 .4em;margin:0 .12em;border-radius:.8em;border:1.5px dashed #ffe080;background:#2a2050;color:#ffe080;font-weight:800;font-size:.86em;line-height:1;vertical-align:middle;white-space:nowrap}" +
+      "body.pad-mode .pad-focus{outline:3px solid #ffe080 !important;outline-offset:2px;box-shadow:0 0 0 6px rgba(255,224,128,.28),0 0 18px rgba(255,224,128,.55) !important;position:relative;z-index:2}" +
+      "#pad-help{color:#cfc4e8;font-size:13px;line-height:2.1;margin:8px 0 2px}";
+    document.head.appendChild(st);
+  }
+
+  /* ---- input mode switching ---- */
+  function setMode(m) {
+    if (inputMode === m) return;
+    inputMode = m;
+    document.body.classList.toggle("pad-mode", m === "pad");
+    if (m === "pad") preloadIcons();
+    if (m === "pad" && typeof SHOW_TOUCH !== "undefined" && SHOW_TOUCH && typeof setTouch === "function") setTouch(false);
+    if (m !== "pad") clearFocus();
+    refreshHints();
+  }
+  window.addEventListener("keydown", () => setMode("other"), true);
+  document.addEventListener("pointerdown", () => setMode("other"), { capture: true, passive: true });
+  document.addEventListener("mousemove", e => { if (e.movementX || e.movementY) setMode("other"); }, { passive: true });
+
+  /* ---- hints ---- */
+  function titleHelpPad() {
+    return gHTML("LS") + "/" + gHTML("DPAD") + " move &amp; turn · " + gHTML("LB") + gHTML("RB") + " strafe · " + gHTML("A") + " attack · " + gHTML("X") + " talk · " +
+      gHTML("Y") + " inventory · " + gHTML("RT") + " potion · " + gHTML("LT") + " wait · " + gHTML("SELECT") + " map · " + gHTML("START") + " pause";
+  }
+  function refreshHints() {
+    try {
+      if (typeof mode === "undefined") return;
+      if (mode === "title" && typeof refreshTitle === "function") refreshTitle();
+      if (mode === "inv" && typeof renderInv === "function") renderInv();
+      if (typeof syncMapCloseLabel === "function") syncMapCloseLabel();
+      updatePauseHelp();
+    } catch (e) { }
+  }
+  const _refreshTitle = window.refreshTitle;
+  window.refreshTitle = function () {
+    const r = _refreshTitle.apply(this, arguments);
+    if (inputMode === "pad" && $("title-help")) $("title-help").innerHTML = titleHelpPad();
+    return r;
+  };
+  const _sync = window.syncMapCloseLabel;
+  window.syncMapCloseLabel = function () {
+    const r = _sync.apply(this, arguments);
+    const b = $("btn-map-close");
+    if (b && inputMode === "pad") b.innerHTML = "Close map " + gHTML("B");
+    return r;
+  };
+  const _renderInv = window.renderInv;
+  window.renderInv = function () {
+    const r = _renderInv.apply(this, arguments);
+    if (inputMode !== "pad") return r;
+    const c = $("b-inv-close"); if (c) c.innerHTML = "Close " + gHTML("B");
+    document.querySelectorAll("#inv-actions [data-act]").forEach(b => {
+      const a = b.getAttribute("data-act");
+      const t = b.textContent.replace(/\s*\((Enter|X)\)\s*$/, "");
+      b.innerHTML = t + " " + gHTML(a === "drop" ? "X" : "A");
+    });
+    const d = $("detail");
+    if (d && /Select an item/.test(d.textContent || "") && !d.querySelector(".nm")) d.innerHTML = '<span class="same">' + gHTML("DPAD") + " choose · " + gHTML("A") + " equip/use · " + gHTML("X") + " drop · " + gHTML("LB") + gHTML("RB") + " gear/bag · " + gHTML("B") + " close</span>";
+    return r;
+  };
+  const _facing = window.facingHint;
+  window.facingHint = function () {
+    const h = _facing.apply(this, arguments);
+    if (!h || inputMode !== "pad") return h;
+    return String(h).replace(/\(T\)/g, gTok("X"));
+  };
+  const _msg = window.msg;
+  window.msg = function (text) {
+    if (inputMode === "pad" && typeof text === "string") text = text.replace(/press I\b/g, "press " + gText("Y"));
+    arguments[0] = text;
+    return _msg.apply(this, arguments);
+  };
+  window.padMinimapHint = function () { return inputMode === "pad" ? gTok("SELECT") + " enlarge" : null; };
+  function updatePauseHelp() {
+    const pause = $("ov-pause"); if (!pause) return;
+    let el = $("pad-help");
+    if (inputMode !== "pad") { if (el) el.remove(); return; }
+    const panel = pause.querySelector(".panel"); if (!panel) return;
+    if (!el) { el = document.createElement("div"); el.id = "pad-help"; const info = $("pause-info"); if (info && info.nextSibling) panel.insertBefore(el, info.nextSibling); else panel.appendChild(el); }
+    el.innerHTML = gHTML("DPAD") + " choose · " + gHTML("A") + " select · " + gHTML("B") + " back · " + gHTML("START") + " resume";
+  }
+  const _togglePause = window.togglePause;
+  window.togglePause = function () { const r = _togglePause.apply(this, arguments); updatePauseHelp(); return r; };
+
+  /* ---- menu focus ---- */
+  const FOCUSABLE = "button, input:not([type=hidden]):not([type=file]), select, textarea, a[href], [data-bag], [data-slot], [tabindex]:not([tabindex='-1'])";
+  function visible(el) {
+    if (!el || el.disabled) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return false;
+    const s = getComputedStyle(el);
+    return s.visibility !== "hidden" && s.display !== "none" && +s.opacity !== 0;
+  }
+  function topOverlay() {
+    const c = $("confirm"); if (c && c.classList.contains("show")) return c;
+    const list = [...document.querySelectorAll(".ov.show")];
+    if (!list.length) return null;
+    let best = null, bz = -1e9;
+    list.forEach(o => { const z = parseInt(getComputedStyle(o).zIndex, 10) || 0; if (z >= bz) { bz = z; best = o; } });
+    return best;
+  }
+  function candidates(ov) {
+    return [...ov.querySelectorAll(FOCUSABLE)].filter(visible).filter(el => !el.closest("[aria-hidden=true]"));
+  }
+  function defaultFocus(ov, list) {
+    const pref = { "ov-title": ["b-continue", "b-new"], "ov-pause": ["b-resume"], "ov-dead": ["b-rise"], confirm: ["b-confirm-no"] }[ov.id] || [];
+    for (const id of pref) { const el = $(id); if (el && list.indexOf(el) >= 0) return el; }
+    const sel = list.find(el => el.classList.contains("selected") || el.classList.contains("sel"));
+    if (sel) return sel;
+    const firstBtn = list.find(el => el.tagName !== "INPUT");
+    return firstBtn || list[0] || null;
+  }
+  function clearFocus() { document.querySelectorAll(".pad-focus").forEach(e => e.classList.remove("pad-focus")); focusEl = null; }
+  function setFocus(el) {
+    document.querySelectorAll(".pad-focus").forEach(e => { if (e !== el) e.classList.remove("pad-focus"); });
+    focusEl = el;
+    if (el) { el.classList.add("pad-focus"); try { el.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (e) { } }
+  }
+  function ensureFocus(ov) {
+    const list = candidates(ov);
+    if (focusOv !== ov || !focusEl || list.indexOf(focusEl) < 0 || !document.body.contains(focusEl)) { focusOv = ov; setFocus(defaultFocus(ov, list)); }
+    else if (!focusEl.classList.contains("pad-focus")) focusEl.classList.add("pad-focus");
+    return list;
+  }
+  function moveFocus(ov, dir) {
+    const list = ensureFocus(ov);
+    if (!focusEl) return;
+    const a = focusEl.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+    let best = null, bs = 1e12;
+    const cands = [];
+    for (const el of list) {
+      if (el === focusEl) continue;
+      const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const dx = cx - ax, dy = cy - ay;
+      let main, side;
+      if (dir === "up") { main = -dy; side = Math.abs(dx); if (r.bottom > a.top + 2 && cy >= ay) continue; }
+      else if (dir === "down") { main = dy; side = Math.abs(dx); if (r.top < a.bottom - 2 && cy <= ay) continue; }
+      else if (dir === "left") { main = -dx; side = Math.abs(dy); if (r.right > a.left + 2 && cx >= ax) continue; }
+      else { main = dx; side = Math.abs(dy); if (r.left < a.right - 2 && cx <= ax) continue; }
+      if (main <= 0) continue;
+      cands.push({ el, main, side, h: r.height, overlapY: r.bottom > a.top + 2 && r.top < a.bottom - 2 });
+    }
+    if (dir === "up" || dir === "down") {
+      // Go to the nearest row first, then the closest item in that row, so short or
+      // off-centre buttons (toggles, side-by-side pairs) are never skipped.
+      let minMain = 1e12; for (const c of cands) minMain = Math.min(minMain, c.main);
+      for (const c of cands) {
+        if (c.main > minMain + Math.max(8, Math.min(c.h, a.height) * 0.5)) continue;
+        if (c.side < bs) { bs = c.side; best = c.el; }
+      }
+    } else {
+      // Prefer items on the same row; otherwise the old weighted score.
+      const same = cands.filter(c => c.overlapY), pool = same.length ? same : cands.filter(c => c.side < Math.max(a.height, 24) * 1.5);
+      for (const c of pool) { const sc = c.main + c.side * 2.2; if (sc < bs) { bs = sc; best = c.el; } }
+    }
+    if (!best && (dir === "up" || dir === "down")) { // wrap in a single column list
+      const i = list.indexOf(focusEl);
+      best = dir === "down" ? list[(i + 1) % list.length] : list[(i - 1 + list.length) % list.length];
+    }
+    if (best) { setFocus(best); if (SFX.ui) SFX.ui(); }
+  }
+  function press(el) {
+    if (!el) return;
+    if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT") { try { el.focus(); } catch (e) { } return; }
+    el.click();
+  }
+  function backOn(ov) {
+    if (!ov) return false;
+    const vis = id => { const el = $(id); return el && visible(el) ? el : null; };
+    const pick = {
+      confirm: () => vis("b-confirm-no"),
+      "ov-pause": () => vis("b-resume"),
+      "ov-journal": () => vis("b-jr-back") || vis("b-journal-close"),
+      "ov-transfer": () => vis("b-tr-back") || vis("b-tr-close"),
+      "ov-lore": () => vis("b-lore-close"),
+      "ov-map": () => vis("btn-map-close"),
+      "ov-title": () => null,
+      "ov-dead": () => null
+    }[ov.id];
+    if (ov.id === "ov-hero-create" && typeof cancelHeroCreate === "function") { cancelHeroCreate(); return true; }
+    let el = pick ? pick() : null;
+    if (!pick) {
+      const btns = candidates(ov).filter(b => b.tagName === "BUTTON" && /^(close|cancel|back|leave|goodbye|farewell|done|no\b|not now|resume|walk away|never mind)/i.test((b.textContent || "").trim()));
+      el = btns[btns.length - 1] || null;
+    }
+    if (el) { el.click(); return true; }
+    return false;
+  }
+
+  /* ---- gamepad reading ---- */
+  function getPad() {
+    let pads = [];
+    try { pads = (navigator.getGamepads && navigator.getGamepads()) || []; } catch (e) { pads = []; }
+    if (padIndex >= 0 && pads[padIndex] && pads[padIndex].connected !== false) return pads[padIndex];
+    for (let i = 0; i < pads.length; i++) if (pads[i] && pads[i].connected !== false) { padIndex = i; return pads[i]; }
+    padIndex = -1; return null;
+  }
+  function readLogical(gp) {
+    const fam = familyOf(gp.id);
+    if (fam !== family) { family = fam; if (inputMode === "pad") { preloadIcons(); refreshHints(); } }
+    const M = family === "nintendo" ? NIN : STD;
+    const btn = i => { const b = gp.buttons && gp.buttons[i]; return !!(b && (b.pressed || (typeof b.value === "number" && b.value > 0.5))); };
+    const ax = (gp.axes && gp.axes[0]) || 0, ay = (gp.axes && gp.axes[1]) || 0;
+    const s = {};
+    for (const k in M) s[k] = btn(M[k]);
+    const stick = Math.abs(ax) > Math.abs(ay) ? (Math.abs(ax) > DEAD ? (ax < 0 ? "L" : "R") : null) : (Math.abs(ay) > DEAD ? (ay < 0 ? "U" : "D") : null);
+    s.UP = s.DU || stick === "U"; s.DOWN = s.DD || stick === "D"; s.LEFT = s.DL || stick === "L"; s.RIGHT = s.DR || stick === "R";
+    return s;
+  }
+  // Returns true on the press edge, then at the repeat interval while held.
+  function fire(k, on, now, delay, every) {
+    if (!on) { delete held[k]; return false; }
+    const h = held[k];
+    if (!h) { held[k] = { next: now + delay }; return true; }
+    if (every && now >= h.next) { h.next = now + every; return true; }
+    return false;
+  }
+  function edge(k, on, now) { return fire(k, on, now, 1e12, 0); }
+
+  function context() {
+    if (typeof galleryOpen !== "undefined" && (galleryOpen || galleryViewer)) return { kind: "gallery" };
+    if (typeof mode !== "undefined" && mode === "inv") return { kind: "inv" };
+    const ov = topOverlay();
+    if (ov && ov.id === "ov-map") return { kind: "map", ov };
+    if (ov) return { kind: "menu", ov };
+    if (typeof mapOpen !== "undefined" && mapOpen) return { kind: "map", ov: $("ov-map") };
+    if (typeof mode !== "undefined" && mode === "play") return { kind: "play" };
+    return { kind: "none" };
+  }
+
+  function poll(now) {
+    now = now == null ? performance.now() : now;
+    const gp = getPad();
+    if (!gp) { for (const k in held) delete held[k]; return; }
+    const s = readLogical(gp);
+    const any = Object.keys(s).some(k => s[k]);
+    if (any) setMode("pad");
+    const ctx = context();
+    const ctxKey = ctx.kind + ":" + ((ctx.ov && ctx.ov.id) || "");
+    if (ctxKey !== poll._ctx) { poll._ctx = ctxKey; for (const k in held) held[k].next = Infinity; } // a held button never leaks into the next screen
+    if (ctx.kind !== "menu" && ctx.kind !== "map") { if (focusEl) clearFocus(); focusOv = null; }
+
+    if (ctx.kind === "play") {
+      if (fire("UP", s.UP, now, MOVE_REPEAT, MOVE_REPEAT)) dispatch("fwd");
+      if (fire("DOWN", s.DOWN, now, MOVE_REPEAT, MOVE_REPEAT)) dispatch("back");
+      if (fire("LEFT", s.LEFT, now, TURN_REPEAT, TURN_REPEAT)) dispatch("tl");
+      if (fire("RIGHT", s.RIGHT, now, TURN_REPEAT, TURN_REPEAT)) dispatch("tr");
+      if (fire("LB", s.LB, now, MOVE_REPEAT, MOVE_REPEAT)) dispatch("sl");
+      if (fire("RB", s.RB, now, MOVE_REPEAT, MOVE_REPEAT)) dispatch("sr");
+      if (fire("A", s.A, now, MOVE_REPEAT, MOVE_REPEAT)) dispatch("atk");
+      if (edge("X", s.X, now)) dispatch("talk");
+      if (edge("Y", s.Y, now)) { if (typeof openInv === "function") openInv(); }
+      if (edge("RT", s.RT, now)) { if (!animating && !mapOpen) drinkPotion(); }
+      if (edge("SELECT", s.SELECT, now)) toggleMap();
+      if (edge("START", s.START, now)) togglePause();
+      if (fire("LT", s.LT, now, MOVE_REPEAT, MOVE_REPEAT)) dispatch("wait");
+      edge("B", s.B, now);
+      return;
+    }
+    const nav = (k, on) => fire(k, on, now, MENU_DELAY, MENU_REPEAT);
+    if (ctx.kind === "inv") {
+      if (nav("UP", s.UP)) invKey("ArrowUp", "");
+      if (nav("DOWN", s.DOWN)) invKey("ArrowDown", "");
+      if (nav("LEFT", s.LEFT)) invKey("ArrowLeft", "");
+      if (nav("RIGHT", s.RIGHT)) invKey("ArrowRight", "");
+      if (edge("LB", s.LB, now) | edge("RB", s.RB, now)) invKey("Tab", "");
+      if (edge("A", s.A, now)) invKey("Enter", "");
+      if (edge("X", s.X, now)) invKey("KeyX", "x");
+      if (edge("B", s.B, now) | edge("Y", s.Y, now)) closeInv();
+      if (edge("START", s.START, now)) { closeInv(); togglePause(); }
+      edge("SELECT", s.SELECT, now); edge("RT", s.RT, now);
+      return;
+    }
+    if (ctx.kind === "gallery") {
+      if (nav("UP", s.UP)) galleryKey("ArrowUp");
+      if (nav("DOWN", s.DOWN)) galleryKey("ArrowDown");
+      if (nav("LEFT", s.LEFT)) galleryKey("ArrowLeft");
+      if (nav("RIGHT", s.RIGHT)) galleryKey("ArrowRight");
+      if (edge("A", s.A, now)) galleryKey("Enter");
+      if (edge("B", s.B, now)) galleryKey("Escape");
+      return;
+    }
+    if (ctx.kind === "map") {
+      if (edge("B", s.B, now) | edge("SELECT", s.SELECT, now)) closeMap();
+      if (edge("START", s.START, now)) togglePause();
+      ["UP", "DOWN", "LEFT", "RIGHT", "A", "X", "Y", "LB", "RB", "RT"].forEach(k => edge(k, s[k], now));
+      return;
+    }
+    if (ctx.kind === "menu") {
+      const ov = ctx.ov;
+      ensureFocus(ov);
+      if (nav("UP", s.UP)) moveFocus(ov, "up");
+      if (nav("DOWN", s.DOWN)) moveFocus(ov, "down");
+      if (nav("LEFT", s.LEFT)) moveFocus(ov, "left");
+      if (nav("RIGHT", s.RIGHT)) moveFocus(ov, "right");
+      if (edge("A", s.A, now)) press(focusEl);
+      if (edge("B", s.B, now)) backOn(ov);
+      if (edge("START", s.START, now)) {
+        if (ov.id === "ov-pause") togglePause();
+        else if (ov.id === "ov-title") press(focusEl);
+      }
+      ["X", "Y", "LB", "RB", "RT", "SELECT"].forEach(k => edge(k, s[k], now));
+      return;
+    }
+    for (const k in s) edge(k, s[k], now);
+  }
+  window.padPoll = poll;
+  window.padFocusTo = (el) => { const ov = el && el.closest(".ov"); if (ov) { focusOv = ov; setFocus(el); } }; // tests: start a D-pad walk from any item
+  window.padState = () => ({ inputMode, family, padIndex, focusId: focusEl ? (focusEl.id || focusEl.className || focusEl.tagName) : null, focusText: focusEl ? (focusEl.textContent || "").trim().slice(0, 60) : null, context: context().kind, overlay: (context().ov || {}).id || null });
+
+  function loop(ts) {
+    if (!getPad()) { running = false; for (const k in held) delete held[k]; return; }
+    try { poll(ts); } catch (e) { if (window.__AD64 && __AD64.errors) __AD64.errors.push("pad: " + e); }
+    requestAnimationFrame(loop);
+  }
+  function start() { if (running) return; running = true; requestAnimationFrame(loop); }
+  window.addEventListener("gamepadconnected", start);
+  window.addEventListener("gamepaddisconnected", () => { padIndex = -1; });
+  window.padStart = start;
+
+  function boot() { ensureCss(); if (getPad()) start(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+})();
+
+/* Ashen Depths v2.0 — save transfer (approved by Anthony 2026-11-30).
+   - Copy save code: "AD1-" + compressed save + "." + CRC-32 checksum (typos and cut-off pastes are caught).
+   - Paste save code: shows name, level, place and save time, then asks before replacing.
+   - Share save file (Web Share) on iPhone and desktop browsers; Android keeps its Save dialog,
+     Windows keeps the file download. Import Save (file) stays.
+   - Works from anywhere, mid-dungeon included. Before any import replaces a hero, that hero is
+     backed up; "Undo last import" (pause menu, title Transfer screen) brings it back.
+   - No QR, no cloud. Writes the same save v1/v2/v3 keys as Import Save. Loaded after v48.js. */
+(function () {
+  "use strict";
+  const PREFIX = "AD1-";
+  const UNDO_KEY = "ashenDepths64.save.undo";
+
+  /* ---- code format ---- */
+  const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(str) { let c = 0xFFFFFFFF; for (let i = 0; i < str.length; i++) { const b = str.charCodeAt(i) & 0xFF; c = CRC_T[(c ^ b) & 0xFF] ^ (c >>> 8); } return ((c ^ 0xFFFFFFFF) >>> 0).toString(16).padStart(8, "0"); }
+  function b64url(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+  function unb64url(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+  async function pipe(bytes, Stream, fmt) { const st = new Blob([bytes]).stream().pipeThrough(new Stream(fmt)); return new Uint8Array(await new Response(st).arrayBuffer()); }
+  async function encodeSave(json) {
+    const raw = new TextEncoder().encode(json);
+    let body;
+    if (typeof CompressionStream === "function") { try { body = "z" + b64url(await pipe(raw, CompressionStream, "deflate-raw")); } catch (e) { body = null; } }
+    if (!body) body = "j" + b64url(raw);
+    return PREFIX + body + "." + crc32(body);
+  }
+  // Returns { ok, json } or { ok:false, error }.
+  async function decodeCode(text) {
+    const s = String(text || "").replace(/\s+/g, "");
+    if (!s) return { ok: false, error: "Paste a save code first." };
+    if (s.slice(0, 4).toUpperCase() !== PREFIX) return { ok: false, error: "That isn't an Ashen Depths save code. Codes start with AD1-." };
+    const rest = s.slice(4), dot = rest.lastIndexOf(".");
+    if (dot < 0 || !/^[0-9a-f]{8}$/i.test(rest.slice(dot + 1))) return { ok: false, error: "That code is cut off. Copy the whole code again from your other device." };
+    const body = rest.slice(0, dot);
+    if (crc32(body) !== rest.slice(dot + 1).toLowerCase()) return { ok: false, error: "That code has a typo or is incomplete. Copy it again from your other device." };
+    try {
+      let bytes = unb64url(body.slice(1));
+      if (body[0] === "z") {
+        if (typeof DecompressionStream !== "function") return { ok: false, error: "This browser can't read save codes. Please update it, or use a save file instead." };
+        bytes = await pipe(bytes, DecompressionStream, "deflate-raw");
+      } else if (body[0] !== "j") throw new Error("kind");
+      const json = new TextDecoder().decode(bytes);
+      const d = JSON.parse(json);
+      if (!d || !d.p || [1, 2, 3].indexOf(d.v) < 0) return { ok: false, error: "That code isn't an Ashen Depths save." };
+      return { ok: true, json, doc: d };
+    } catch (e) { return { ok: false, error: "That code has a typo or is incomplete. Copy it again from your other device." }; }
+  }
+
+  /* ---- helpers ---- */
+  function currentSaveText() {
+    if (player && (mode === "paused" || mode === "play" || mode === "inv")) saveGame(floorNum);
+    return (typeof SAVE_KEY_V3 !== "undefined" && Store.get(SAVE_KEY_V3)) || Store.get(SAVE_KEY_V2) || null;
+  }
+  function placeOf(d) {
+    if (d.zone === "town") return "Dawnhollow";
+    if (d.zone === "overworld") return "The Ashen Road";
+    if (d.dungeon && d.dungeon.name) return d.dungeon.name + (d.floor ? ", floor " + d.floor : "");
+    return d.floor ? "Floor " + d.floor : "Dungeon";
+  }
+  function fmtTime(t) {
+    if (!t) return "time unknown";
+    try { return new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return new Date(t).toString(); }
+  }
+  function previewOf(d) {
+    const name = (d.p && typeof d.p.name === "string" && d.p.name.trim()) || "Torchbearer";
+    return { name, level: (d.p && d.p.level) || 1, place: placeOf(d), time: fmtTime(d.t), text: name + " · Level " + ((d.p && d.p.level) || 1) + " · " + placeOf(d) + " · saved " + fmtTime(d.t) };
+  }
+  function isIOS() { const ua = navigator.userAgent || ""; return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1); }
+  function nativeApp() { return !!(window.AshenAndroid || (window.ashenDesktop && typeof window.ashenDesktop.quit === "function")); }
+  function canShareFile() {
+    if (nativeApp() || !navigator.share || !navigator.canShare) return false;
+    try { return navigator.canShare({ files: [new File(["{}"], "ashen-depths-64-save.json", { type: "application/json" })] }); } catch (e) { return false; }
+  }
+
+  /* ---- backup + undo ---- */
+  function backupCurrent() {
+    const v3 = typeof SAVE_KEY_V3 !== "undefined" ? Store.get(SAVE_KEY_V3) : null, v2 = Store.get(SAVE_KEY_V2), v1 = Store.get(SAVE_KEY);
+    if (!v3 && !v2) return false;
+    Store.set(UNDO_KEY, JSON.stringify({ t: Date.now(), v3, v2, v1 }));
+    return true;
+  }
+  function undoInfo() {
+    try { const u = JSON.parse(Store.get(UNDO_KEY) || "null"); if (!u || !(u.v3 || u.v2)) return null; const d = JSON.parse(u.v3 || u.v2); return { u, prev: previewOf(d) }; } catch (e) { return null; }
+  }
+  function undoLastImport() {
+    const info = undoInfo(); if (!info) return false;
+    const u = info.u;
+    if (u.v3 && typeof SAVE_KEY_V3 !== "undefined") Store.set(SAVE_KEY_V3, u.v3);
+    if (u.v2) Store.set(SAVE_KEY_V2, u.v2);
+    if (u.v1) Store.set(SAVE_KEY, u.v1);
+    Store.remove ? Store.remove(UNDO_KEY) : Store.set(UNDO_KEY, "");
+    if (mode === "title") { refreshTitle(); showOverlay("ov-title"); }
+    else { mode = "play"; hideOverlays(); continueGame(); }
+    msg("Brought back " + info.prev.name + " (level " + info.prev.level + ").", "#a0e0a0");
+    refreshUndoButtons();
+    return true;
+  }
+  // Any import (file or code) backs up the hero it replaces, but only once the new save checks out.
+  const _importSave = window.importSave;
+  window.importSave = function (file) {
+    const self = this, args = arguments;
+    const go = () => _importSave.apply(self, args);
+    if (!file || typeof file.text !== "function") return go();
+    file.text().then(t => {
+      let good = false;
+      try { const d = JSON.parse(t); good = !!(d && d.p && [1, 2, 3].indexOf(d.v) >= 0); } catch (e) { }
+      if (good) backupCurrent();
+      go();
+      setTimeout(refreshUndoButtons, 600);
+    }).catch(go);
+  };
+
+  /* ---- UI ---- */
+  let lastCode = "", pending = null;
+  function ensureDom() {
+    if ($("ov-transfer")) return;
+    const st = document.createElement("style");
+    st.textContent = "#ov-transfer{z-index:58}#ov-transfer .panel{max-width:540px;display:flex;flex-direction:column;max-height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch}" +
+      "#ov-transfer .btn{margin:6px auto}#tr-ios{color:#ffd890;font-size:13px;margin:4px 0 8px}" +
+      "#ov-transfer textarea{width:100%;min-height:84px;max-height:28vh;border-radius:8px;border:2px solid #5a4a88;background:#120d22;color:#f0e6c8;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;padding:8px;resize:vertical;word-break:break-all}" +
+      "#tr-status{min-height:1.3em;font-size:13px;color:#b8a8d8;margin:6px 0}#tr-status.err{color:#ff9a80}#tr-status.ok{color:#a8e0a0}" +
+      "#tr-preview{border:2px solid #c0a060;border-radius:10px;background:#1c1530;padding:10px 12px;margin:8px 0;text-align:left}#tr-preview b{color:#ffd890}" +
+      ".tr-sec{display:none}.tr-sec.on{display:block}";
+    document.head.appendChild(st);
+    const ov = document.createElement("div");
+    ov.className = "ov"; ov.id = "ov-transfer";
+    ov.innerHTML = '<div class="panel"><h2>Transfer Save</h2>' +
+      '<div class="sub" style="margin:4px 0">Move your hero to another device with a text code (text it or email it to yourself) or a save file.</div>' +
+      '<div id="tr-ios" style="display:none">On iPhone, paste the code inside the Ashen Depths app on your home screen, not in Safari. They keep separate saves.</div>' +
+      '<div class="tr-sec on" id="tr-menu">' +
+      '<button class="btn" id="b-tr-copy">Copy save code</button>' +
+      '<button class="btn" id="b-tr-share">Share save file</button>' +
+      '<button class="btn" id="b-tr-paste">Paste save code</button>' +
+      '<button class="btn" id="b-tr-import">Import save file</button>' +
+      '<button class="btn" id="b-tr-undo" style="display:none">Undo last import</button>' +
+      '</div>' +
+      '<div class="tr-sec" id="tr-copy"><textarea id="tr-code-out" readonly aria-label="Your save code"></textarea></div>' +
+      '<div class="tr-sec" id="tr-paste"><textarea id="tr-code-in" aria-label="Paste a save code" placeholder="Paste a code that starts with AD1-"></textarea>' +
+      '<button class="btn" id="b-tr-clip">Paste from clipboard</button><button class="btn" id="b-tr-check">Check code</button></div>' +
+      '<div class="tr-sec" id="tr-confirm"><div id="tr-preview"></div><div class="sub" id="tr-confirm-note" style="margin:4px 0"></div>' +
+      '<button class="btn danger" id="b-tr-replace">Replace the hero on this device</button></div>' +
+      '<div id="tr-status"></div>' +
+      '<button class="btn" id="b-tr-back" style="display:none">Back</button><button class="btn" id="b-tr-close">Close</button></div>';
+    document.body.appendChild(ov);
+    $("b-tr-copy").addEventListener("click", copyCode);
+    $("b-tr-share").addEventListener("click", shareFile);
+    $("b-tr-paste").addEventListener("click", () => section("tr-paste", ""));
+    $("b-tr-import").addEventListener("click", () => { const f = $("import-file"); if (f) f.click(); });
+    $("b-tr-undo").addEventListener("click", askUndo);
+    $("b-tr-clip").addEventListener("click", async () => { try { const t = await navigator.clipboard.readText(); $("tr-code-in").value = t; status("Pasted. Now press Check code.", "ok"); } catch (e) { status("Couldn't read the clipboard. Long-press the box above and choose Paste.", "err"); } });
+    $("b-tr-check").addEventListener("click", () => checkCode($("tr-code-in").value));
+    $("b-tr-replace").addEventListener("click", () => onReplace());
+    // typing in the code boxes must not trigger game keys (M mute, P pause, ...)
+    ov.addEventListener("keydown", e => { if (/TEXTAREA|INPUT/.test((e.target && e.target.tagName) || "") && e.key !== "Escape") e.stopPropagation(); });
+    window.addEventListener("keydown", e => {
+      if (e.code !== "Escape" || !ov.classList.contains("show")) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if ($("b-tr-back").style.display !== "none") section("tr-menu", ""); else closeTransfer();
+    }, true);
+    $("b-tr-back").addEventListener("click", () => section("tr-menu", ""));
+    $("b-tr-close").addEventListener("click", closeTransfer);
+  }
+  function status(t, kind) { const s = $("tr-status"); s.textContent = t || ""; s.className = kind || ""; }
+  function section(id, msgText, kind) {
+    ["tr-menu", "tr-copy", "tr-paste", "tr-confirm"].forEach(x => $(x).classList.toggle("on", x === id));
+    $("b-tr-back").style.display = id === "tr-menu" ? "none" : "";
+    status(msgText, kind);
+  }
+  let fromPause = false;
+  function openTransfer() {
+    ensureDom();
+    fromPause = mode === "paused";
+    const hasHero = !!(player && mode !== "title") || !!readSave();
+    $("b-tr-copy").style.display = hasHero ? "" : "none";
+    $("b-tr-share").style.display = hasHero ? "" : "none";
+    $("b-tr-share").textContent = canShareFile() ? "Share save file" : "Export save file";
+    $("tr-ios").style.display = isIOS() ? "" : "none";
+    refreshUndoButtons();
+    section("tr-menu", "");
+    showOverlay("ov-transfer");
+    if (SFX.ui) SFX.ui();
+  }
+  function closeTransfer() {
+    pending = null;
+    if (fromPause && mode === "paused") showOverlay("ov-pause");
+    else if (mode === "title") showOverlay("ov-title");
+    else hideOverlaySafe("ov-transfer");
+  }
+  async function copyCode() {
+    const raw = currentSaveText();
+    if (!raw) { status("No saved hero yet.", "err"); return; }
+    lastCode = await encodeSave(raw);
+    const out = $("tr-code-out");
+    out.value = lastCode;
+    section("tr-copy", "");
+    let copied = false;
+    try { await navigator.clipboard.writeText(lastCode); copied = true; } catch (e) {
+      try { out.focus(); out.select(); copied = document.execCommand && document.execCommand("copy"); } catch (e2) { copied = false; }
+    }
+    status(copied ? "Copied (" + lastCode.length.toLocaleString() + " characters). Text it or email it to yourself, then paste it into Ashen Depths on your other device."
+      : "Select all of the code above and copy it (" + lastCode.length.toLocaleString() + " characters).", copied ? "ok" : "");
+  }
+  async function shareFile() {
+    const raw = currentSaveText();
+    if (!raw) { status("No saved hero yet.", "err"); return; }
+    if (canShareFile()) {
+      try {
+        const file = new File([raw], "ashen-depths-64-save.json", { type: "application/json" });
+        await navigator.share({ files: [file], title: "Ashen Depths save", text: "My Ashen Depths hero. On the other device: Transfer Save, then Import save file." });
+        status("Shared.", "ok");
+      } catch (e) { if (!e || e.name !== "AbortError") status("Sharing didn't work here. Try Copy save code instead.", "err"); }
+      return;
+    }
+    exportSave(); // Android: system Save dialog; Windows and other browsers: file download
+    status("Save file exported as ashen-depths-64-save.json.", "ok");
+  }
+  async function checkCode(text) {
+    const r = await decodeCode(text);
+    if (!r.ok) { pending = null; status(r.error, "err"); return r; }
+    pending = r;
+    const pv = previewOf(r.doc);
+    $("tr-preview").innerHTML = "<b>" + pv.name.replace(/[&<>]/g, "") + "</b> · Level " + pv.level + "<br>" + pv.place.replace(/[&<>]/g, "") + "<br><span style='color:#b8a8d8'>Saved " + pv.time + "</span>";
+    const cur = readSave();
+    $("tr-confirm-note").textContent = cur ? "This replaces the hero on this device (" + previewOf(cur).name + ", level " + previewOf(cur).level + "). That hero is kept, so you can bring it back with Undo last import." : "This hero will be loaded on this device.";
+    section("tr-confirm", "");
+    return Object.assign({ preview: pv }, r);
+  }
+  function confirmReplace() {
+    if (!pending) return;
+    const json = pending.json;
+    pending = null;
+    hideOverlaySafe("ov-transfer");
+    window.importSave(new File([json], "save-code.json", { type: "application/json" }));
+  }
+  function askUndo() {
+    const info = undoInfo(); if (!info) return;
+    $("tr-preview").innerHTML = "<b>" + info.prev.name.replace(/[&<>]/g, "") + "</b> · Level " + info.prev.level + "<br>" + info.prev.place.replace(/[&<>]/g, "") + "<br><span style='color:#b8a8d8'>Saved " + info.prev.time + "</span>";
+    $("tr-confirm-note").textContent = "Bring back this hero? The hero you imported will be replaced.";
+    section("tr-confirm", "");
+    pending = { undo: true };
+    $("b-tr-replace").textContent = "Bring this hero back";
+  }
+  function onReplace() {
+    if (pending && pending.undo) { pending = null; $("b-tr-replace").textContent = "Replace the hero on this device"; hideOverlaySafe("ov-transfer"); undoLastImport(); return; }
+    confirmReplace();
+  }
+  function refreshUndoButtons() {
+    const has = !!undoInfo();
+    const a = $("b-tr-undo"); if (a) a.style.display = has ? "" : "none";
+    const b = $("b-undo-import"); if (b) b.style.display = has ? "" : "none";
+  }
+
+  function ensureButtons() {
+    ensureDom();
+    const io = $("b-export") && $("b-export").parentElement;
+    if (io && !$("b-transfer")) {
+      const t = document.createElement("button"); t.className = "btn small"; t.id = "b-transfer"; t.textContent = "Transfer Save";
+      t.addEventListener("click", openTransfer); io.insertBefore(t, io.firstChild);
+      const u = document.createElement("button"); u.className = "btn small"; u.id = "b-undo-import"; u.textContent = "Undo last import"; u.style.display = "none";
+      u.addEventListener("click", () => { openTransfer(); askUndo(); }); io.appendChild(u);
+    }
+    const gal = $("b-gallery");
+    if (gal && !$("b-title-transfer")) {
+      const t = document.createElement("button"); t.className = "btn"; t.id = "b-title-transfer"; t.textContent = "Transfer Save";
+      t.addEventListener("click", openTransfer); gal.parentNode.insertBefore(t, gal.nextSibling);
+    }
+    refreshUndoButtons();
+  }
+  const _togglePause = window.togglePause;
+  window.togglePause = function () { const r = _togglePause.apply(this, arguments); ensureButtons(); return r; };
+
+  Object.assign(window, { saveCodeEncode: encodeSave, saveCodeDecode: decodeCode, saveCodeCheck: checkCode, openTransfer, closeTransfer, undoLastImport, transferUndoInfo: undoInfo, transferCopyCode: copyCode, transferLastCode: () => lastCode });
+  function boot() { ensureButtons(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+  setTimeout(boot, 0);
+})();
+
+/* Ashen Depths v2.0 — smith upgrade visuals (approved by Anthony 2026-11-30).
+   A: confirm card with before → after stats and a +1 / new affix name, at the
+      Forge, the Blade Rack and the Armorer. Spent relic care is greyed out.
+      Toasts name the change. A Forge re-roll renames to the new affix.
+   C: hammer flash, sparks, and anvil_2.mp3 on a confirmed upgrade (peak kept
+      at or below -6 dBFS; the file is not boosted).
+   B: light first-person glow after a tend or relic care (hotter rim on relics);
+      cooler steel glint while a temporary sharpen is active.
+   D (new art per weapon tier) is parked; see qa/upgrade-visuals/tier-art-plan.md.
+   Loaded after v49.js. Save v3 stays compatible: new item fields are optional. */
+(function () {
+  "use strict";
+
+  if (typeof AUDIO_HOOKS !== "undefined") AUDIO_HOOKS.anvil = ["anvil_2"];
+  if (typeof SFX !== "undefined") {
+    SFX.anvil = function () {
+      if (this.playBuf && this.playBuf((AUDIO_HOOKS && AUDIO_HOOKS.anvil) || ["anvil_2"])) return true;
+      if (this.ensureKey) this.ensureKey("anvil_2");
+      return !!(this.playBuf && this.playBuf(["anvil_2"]));
+    };
+  }
+
+  const PCT = { crit: 1, steal: 1, burn: 1, frost: 1, gold: 1, block: 1 };
+  let _pending = null;
+  let _fx = { on: false, t: 0, life: 720, sparks: [], last: 0 };
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  function stripPlus(name) {
+    return String(name || "").replace(/\s\+1$/, "");
+  }
+  function withPlus(name) {
+    const n = String(name || "");
+    return /\s\+1$/.test(n) ? n : n + " +1";
+  }
+  function fmtStat(k, v) {
+    if (v == null) return "0";
+    return PCT[k] ? (v + "%") : String(v);
+  }
+  function statTitle(k) {
+    const map = { atk: "Attack", def: "Defense", hp: "Max HP", crit: "Critical", steal: "Life steal", burn: "Burn", frost: "Freeze", gold: "Gold find", block: "Block" };
+    return map[k] || k;
+  }
+  function copyStats(s) { const o = {}; if (s) for (const k in s) o[k] = s[k]; return o; }
+  function allItems() {
+    const out = [];
+    if (player && player.equip) for (const s of SLOTS) if (player.equip[s]) out.push(player.equip[s]);
+    if (player && player.inv) for (const it of player.inv) if (it) out.push(it);
+    return out;
+  }
+  function migrateUpgradeNames() {
+    for (const it of allItems()) {
+      if (!it || !it.name) continue;
+      if ((it.careUsed || it.fitUsed || it.strapUsed) && !/\s\+1$/.test(it.name)) it.name = it.name + " +1";
+    }
+  }
+
+  function parseAffixes(it) {
+    let raw = stripPlus(it && it.name || "");
+    let pre = null, suf = null;
+    const pres = (typeof PREFIXES !== "undefined" ? PREFIXES : []).slice().sort((a, b) => b.n.length - a.n.length);
+    for (const a of pres) {
+      if (raw.indexOf(a.n + " ") === 0) { pre = { n: a.n, s: a.s, r: a.r, off: !!a.off, slot: "pre" }; raw = raw.slice(a.n.length + 1); break; }
+    }
+    const sufs = (typeof SUFFIXES !== "undefined" ? SUFFIXES : []).slice().sort((a, b) => b.n.length - a.n.length);
+    for (const a of sufs) {
+      const tag = " " + a.n;
+      if (raw.length > a.n.length && raw.slice(-tag.length) === tag) {
+        suf = { n: a.n, s: a.s, r: a.r, off: !!a.off, slot: "suf" };
+        raw = raw.slice(0, raw.length - tag.length);
+        break;
+      }
+    }
+    if (it && Array.isArray(it.forgeAffixes)) {
+      for (const fa of it.forgeAffixes) {
+        if (fa && fa.slot === "pre" && pre && pre.n === fa.n) pre.v = fa.v;
+        if (fa && fa.slot === "suf" && suf && suf.n === fa.n) suf.v = fa.v;
+      }
+    }
+    return { core: raw, pre, suf };
+  }
+  function baseStatsOf(it) {
+    const s = {};
+    const parsed = parseAffixes(it);
+    if (it.kind === "weapon") {
+      if (parsed.core === "Rusty Sword") { s.atk = 2; s.crit = 5; return s; }
+      const B = typeof WEAPON_BASES !== "undefined" && WEAPON_BASES[it.base];
+      if (B) {
+        const ilvl = it.ilvl || 1, tier = Math.min(2, Math.floor((ilvl - 1) / 3));
+        const rar = (typeof RARITY !== "undefined" && RARITY[it.rarity]) || { mult: 1 };
+        s.atk = Math.round((B.atk + ilvl * 0.85 + tier) * rar.mult);
+        s.crit = B.crit;
+      }
+    } else if (it.kind === "armor" || it.kind === "shield") {
+      const B = typeof ARMOR_BASES !== "undefined" && ARMOR_BASES[it.base];
+      if (B) {
+        const ilvl = it.ilvl || 1;
+        const rar = (typeof RARITY !== "undefined" && RARITY[it.rarity]) || { mult: 1 };
+        s.def = Math.max(1, Math.round((B.def + ilvl * B.per) * rar.mult));
+      }
+    }
+    return s;
+  }
+  function inferAffixValue(it, aff) {
+    if (aff.v != null) return aff.v;
+    const base = baseStatsOf(it);
+    const cur = (it.stats || {})[aff.s];
+    if (cur == null) return 1;
+    if (base[aff.s] != null) return Math.max(1, cur - base[aff.s]);
+    return Math.max(1, cur);
+  }
+  function rollAffix(it, slot, used) {
+    const offensive = it.kind === "weapon" || it.kind === "ring" || it.kind === "amulet";
+    const poolSrc = slot === "pre" ? PREFIXES : SUFFIXES;
+    const pool = (poolSrc || []).filter(a => (offensive || !a.off) && used.indexOf(a.s) < 0);
+    if (!pool.length) return null;
+    const a = pool[Math.floor(Math.random() * pool.length)];
+    const v = (typeof scaleRoll === "function") ? scaleRoll(a.r, it.ilvl || 1, it.rarity === "epic" ? 1.35 : 1) : 1;
+    return { n: a.n, s: a.s, v: v, slot: slot };
+  }
+  function nameFromParts(core, pre, suf, plus) {
+    let n = (typeof nameWith === "function") ? nameWith(core, { pre: pre && pre.n, suf: suf && suf.n }) : ((pre ? pre.n + " " : "") + core + (suf ? " " + suf.n : ""));
+    if (plus) n = withPlus(n);
+    return n;
+  }
+  function buildStats(it, pre, suf) {
+    const s = copyStats(baseStatsOf(it));
+    // Keep any primary stats the formula does not model (e.g. rolled block).
+    if (it.stats) {
+      for (const k of Object.keys(it.stats)) {
+        if (s[k] == null && (!pre || pre.s !== k) && (!suf || suf.s !== k)) s[k] = it.stats[k];
+      }
+    }
+    if (pre) s[pre.s] = (s[pre.s] || 0) + pre.v;
+    if (suf) s[suf.s] = (s[suf.s] || 0) + suf.v;
+    return s;
+  }
+  function diffStats(a, b) {
+    const keys = [];
+    const seen = {};
+    for (const k of Object.keys(a || {}).concat(Object.keys(b || {}))) {
+      if (seen[k]) continue; seen[k] = 1; keys.push(k);
+    }
+    const order = ["atk", "def", "hp", "crit", "block", "steal", "burn", "frost", "gold"];
+    keys.sort((x, y) => (order.indexOf(x) < 0 ? 99 : order.indexOf(x)) - (order.indexOf(y) < 0 ? 99 : order.indexOf(y)));
+    return keys.map(k => ({ k, from: (a && a[k]) || 0, to: (b && b[k]) || 0, up: ((b && b[k]) || 0) - ((a && a[k]) || 0) }));
+  }
+  function changeToast(prefix, diffs) {
+    const ch = (diffs || []).filter(d => d.up !== 0);
+    if (!ch.length) return prefix;
+    return prefix + " " + ch.map(d => statTitle(d.k) + " " + fmtStat(d.k, d.from) + " → " + fmtStat(d.k, d.to)).join(", ") + ".";
+  }
+
+  function repairTarget() {
+    const candidates = [];
+    if (player.equip) for (const s of SLOTS) if (player.equip[s] && !player.equip[s].relic && player.equip[s].stats) candidates.push(player.equip[s]);
+    const pack = (player.inv || []).find(x => x && !x.relic && x.stats && (x.kind === "weapon" || (typeof SLOTS !== "undefined" && SLOTS.indexOf(x.kind) >= 0)));
+    if (pack) candidates.push(pack);
+    return candidates[0] || null;
+  }
+  function relicTarget() {
+    if (player.equip && player.equip.weapon && player.equip.weapon.relic) return player.equip.weapon;
+    return (player.inv || []).find(x => x && x.relic) || null;
+  }
+
+  function planRepair() {
+    const it = repairTarget();
+    if (!it) return { error: "You have no non-relic gear to tend." };
+    const parsed = parseAffixes(it);
+    if (parsed.pre) parsed.pre.v = inferAffixValue(it, parsed.pre);
+    if (parsed.suf) parsed.suf.v = inferAffixValue(it, parsed.suf);
+    const oldStats = copyStats(it.stats);
+    const oldName = it.name;
+    let pre = parsed.pre, suf = parsed.suf;
+    if (!pre && !suf) {
+      const slot = Math.random() < 0.5 ? "pre" : "suf";
+      const neu = rollAffix(it, slot, []);
+      if (!neu) return { error: "The steel will not take another mark." };
+      if (slot === "pre") pre = neu; else suf = neu;
+    } else {
+      const slots = [];
+      if (pre) slots.push("pre");
+      if (suf) slots.push("suf");
+      const pick = slots[Math.floor(Math.random() * slots.length)];
+      const used = [];
+      if (pick !== "pre" && pre) used.push(pre.s);
+      if (pick !== "suf" && suf) used.push(suf.s);
+      const neu = rollAffix(it, pick, used);
+      if (!neu) return { error: "The steel will not take another mark." };
+      if (pick === "pre") pre = neu; else suf = neu;
+    }
+    const newStats = buildStats(it, pre, suf);
+    const newName = nameFromParts(parsed.core, pre, suf, false);
+    const diffs = diffStats(oldStats, newStats);
+    const plus = !!(it.careUsed || it.fitUsed || it.strapUsed);
+    const shownNew = plus ? withPlus(newName) : newName;
+    return {
+      kind: "repair",
+      it: it,
+      oldName: oldName,
+      newName: shownNew,
+      oldStats: oldStats,
+      newStats: newStats,
+      diffs: diffs,
+      toast: changeToast("The steel is tended.", diffs),
+      apply: function () {
+        it.stats = copyStats(newStats);
+        it.name = shownNew;
+        it.forgeTended = true;
+        it.forgeAffixes = [pre, suf].filter(Boolean).map(a => ({ slot: a.slot, n: a.n, s: a.s, v: a.v }));
+      }
+    };
+  }
+  function planRelicCare(stat) {
+    if ((world.rebuildStage || 0) < 4 || !(classRetired("blacksmith") || classRetired("weaponsmith"))) {
+      return { error: "The forge is not yet ready for relic care." };
+    }
+    const it = relicTarget();
+    if (!it) return { error: "You have no relic to tend." };
+    if (it.careUsed) return { error: "That relic has already been cared for." };
+    const oldStats = copyStats(it.stats);
+    const newStats = copyStats(it.stats);
+    if (stat === "crit") newStats.crit = (newStats.crit || 0) + 3;
+    else newStats.atk = (newStats.atk || 0) + 1;
+    const diffs = diffStats(oldStats, newStats);
+    const oldName = it.name;
+    const newName = withPlus(stripPlus(it.name));
+    return {
+      kind: "care",
+      it: it,
+      oldName: oldName,
+      newName: newName,
+      oldStats: oldStats,
+      newStats: newStats,
+      diffs: diffs,
+      toast: changeToast("The relic is cared for.", diffs),
+      apply: function () {
+        it.stats = copyStats(newStats);
+        it.name = newName;
+        it.careUsed = true;
+      }
+    };
+  }
+  function planSharpen() {
+    if (player._sharpen) return { error: "The edge is already sharp." };
+    const st = (typeof stats === "function") ? stats() : { atk: 0 };
+    const oldStats = { atk: st.atk };
+    const newStats = { atk: st.atk + 1 };
+    const it = player.equip && player.equip.weapon;
+    return {
+      kind: "sharpen",
+      it: it,
+      oldName: it && it.name,
+      newName: it && it.name,
+      oldStats: oldStats,
+      newStats: newStats,
+      diffs: diffStats(oldStats, newStats),
+      toast: changeToast("The edge will hold for one dungeon.", diffStats(oldStats, newStats)),
+      apply: function () { player._sharpen = true; }
+    };
+  }
+  function planArmorFit() {
+    const it = player.equip && player.equip.armor;
+    if (!it) return { error: "You aren't wearing armor to fit." };
+    if (it.fitUsed) return { error: "That armor has already been fitted." };
+    const oldStats = copyStats(it.stats);
+    const newStats = copyStats(it.stats);
+    newStats.def = (newStats.def || 0) + 1;
+    const diffs = diffStats(oldStats, newStats);
+    const newName = withPlus(stripPlus(it.name));
+    return {
+      kind: "fit",
+      it: it,
+      oldName: it.name,
+      newName: newName,
+      oldStats: oldStats,
+      newStats: newStats,
+      diffs: diffs,
+      toast: changeToast("The armor sits true.", diffs),
+      apply: function () {
+        it.stats = copyStats(newStats);
+        it.name = newName;
+        it.fitUsed = true;
+      }
+    };
+  }
+  function planShieldStrap() {
+    const it = player.equip && player.equip.shield;
+    if (!it) return { error: "You have no shield to strap." };
+    if (it.strapUsed) return { error: "That shield is already strapped." };
+    const oldStats = copyStats(it.stats);
+    const newStats = copyStats(it.stats);
+    newStats.block = (newStats.block || 0) + 3;
+    const diffs = diffStats(oldStats, newStats);
+    const newName = withPlus(stripPlus(it.name));
+    return {
+      kind: "strap",
+      it: it,
+      oldName: it.name,
+      newName: newName,
+      oldStats: oldStats,
+      newStats: newStats,
+      diffs: diffs,
+      toast: changeToast("The strap holds.", diffs),
+      apply: function () {
+        it.stats = copyStats(newStats);
+        it.name = newName;
+        it.strapUsed = true;
+      }
+    };
+  }
+
+  function rarityClass(it) { return "r-" + ((it && it.rarity) || "common"); }
+  function rarityLabel(it) {
+    const r = it && it.rarity && typeof RARITY !== "undefined" && RARITY[it.rarity] && RARITY[it.rarity].name;
+    const slot = (typeof slotOf === "function" && it) ? slotOf(it) : (it && it.kind);
+    const sl = (typeof SLOT_LABEL !== "undefined" && slot && SLOT_LABEL[slot]) || slot || "";
+    return (r || "") + (sl ? " " + sl : "") + (it && player && player.equip && player.equip[slot] === it ? " · Equipped" : "");
+  }
+  function icoSrc(it) {
+    if (!it) return "";
+    if (typeof iconURL === "function") return iconURL(it.icon || (it.hand) || "item_sword");
+    return "";
+  }
+  function statRowsHtml(diffs, useAfterName) {
+    return (diffs || []).map(d => {
+      const changed = d.up !== 0;
+      const mid = changed ? (fmtStat(d.k, d.from) + "  →") : fmtStat(d.k, d.from);
+      const right = changed ? fmtStat(d.k, d.to) : "=";
+      const cls = d.up > 0 ? "up" : (d.up < 0 ? "down" : "same");
+      return '<div class="shop-upg-row"><span>' + esc(statTitle(d.k)) + "</span><span>" + esc(mid) + '</span><span class="' + cls + '">' + esc(right) + "</span></div>";
+    }).join("");
+  }
+
+  function ensureCss() {
+    if (document.getElementById("upg-css")) return;
+    const st = document.createElement("style");
+    st.id = "upg-css";
+    st.textContent =
+      "#ov-shop.upg-open #shop-body,#ov-shop.upg-open #b-shop-close{display:none}" +
+      "#shop-upgrade{text-align:left}" +
+      ".shop-upg-card{display:flex;gap:12px;align-items:center;margin:8px 0 14px;padding:10px 12px;border:2px solid #5a508c;border-radius:10px;background:#120e22}" +
+      ".shop-upg-ico{width:88px;height:66px;object-fit:contain;flex:none}" +
+      ".shop-upg-card .nm{font-size:17px}" +
+      ".shop-upg-meta{color:#a898c8;font-size:12px;margin:2px 0 6px}" +
+      ".shop-upg-row{display:grid;grid-template-columns:110px 1fr auto;gap:10px;font-size:14px;color:#eee6d0;white-space:nowrap;align-items:baseline}" +
+      "#upgrade-fx{position:fixed;inset:0;z-index:90;pointer-events:none;display:none}";
+    document.head.appendChild(st);
+  }
+  function ensureFx() {
+    let cv = document.getElementById("upgrade-fx");
+    if (cv) return cv;
+    cv = document.createElement("canvas");
+    cv.id = "upgrade-fx";
+    document.body.appendChild(cv);
+    return cv;
+  }
+  function sizeFx(cv) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = window.innerWidth, H = window.innerHeight;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+      cv.width = Math.round(W * dpr);
+      cv.height = Math.round(H * dpr);
+      cv.style.width = W + "px";
+      cv.style.height = H + "px";
+    }
+    return { W, H, dpr };
+  }
+  function playAnvil() {
+    if (typeof SFX === "undefined") return;
+    const go = () => { if (SFX.anvil) SFX.anvil(); };
+    if (SFX.buffers && SFX.buffers.anvil_2) { go(); return; }
+    const p = SFX.ensureKey && SFX.ensureKey("anvil_2");
+    if (p && p.then) p.then(go);
+    else go();
+  }
+  function playHammerMoment() {
+    ensureCss();
+    const cv = ensureFx();
+    const { W, H } = sizeFx(cv);
+    _fx.on = true; _fx.t = 0; _fx.last = performance.now();
+    _fx.sparks = [];
+    const cx = W * 0.5, cy = H * 0.40;
+    for (let i = 0; i < 40; i++) {
+      const ang = -0.15 + Math.random() * Math.PI * 1.15;
+      const sp = 90 + Math.random() * 240;
+      _fx.sparks.push({
+        x: cx, y: cy,
+        vx: Math.cos(ang) * sp,
+        vy: -Math.abs(Math.sin(ang)) * sp * 0.9 - Math.random() * 40,
+        t: 0, life: 280 + Math.random() * 320,
+        r: 1 + Math.random() * 2.4,
+        col: Math.random() < 0.3 ? "255,255,230" : (Math.random() < 0.5 ? "255,200,80" : "255,140,40")
+      });
+    }
+    cv.style.display = "block";
+    playAnvil();
+    kickFx();
+  }
+  function kickFx() {
+    if (!_fx.on) return;
+    const cv = document.getElementById("upgrade-fx");
+    if (!cv) { _fx.on = false; return; }
+    const now = performance.now();
+    const dt = Math.min(50, now - (_fx.last || now));
+    _fx.last = now;
+    _fx.t += dt;
+    const { W, H, dpr } = sizeFx(cv);
+    const g = cv.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    const k = _fx.t / _fx.life;
+    if (k < 1) {
+      const flash = k < 0.18 ? (k / 0.18) : Math.max(0, 1 - (k - 0.18) / 0.82);
+      const a = 0.55 * flash;
+      const grd = g.createRadialGradient(W * 0.5, H * 0.42, 20, W * 0.5, H * 0.42, Math.max(W, H) * 0.7);
+      grd.addColorStop(0, "rgba(255,250,230," + (a * 0.95) + ")");
+      grd.addColorStop(0.35, "rgba(255,210,120," + (a * 0.45) + ")");
+      grd.addColorStop(1, "rgba(255,180,80,0)");
+      g.fillStyle = grd;
+      g.fillRect(0, 0, W, H);
+      for (const s of _fx.sparks) {
+        s.t += dt;
+        const p = s.t / s.life;
+        if (p >= 1) continue;
+        s.x += s.vx * dt / 1000;
+        s.y += s.vy * dt / 1000;
+        s.vy += 180 * dt / 1000;
+        g.globalAlpha = 1 - p;
+        g.fillStyle = "rgb(" + s.col + ")";
+        g.beginPath(); g.arc(s.x, s.y, s.r, 0, Math.PI * 2); g.fill();
+        g.globalAlpha = 1;
+      }
+      requestAnimationFrame(kickFx);
+    } else {
+      g.clearRect(0, 0, W, H);
+      cv.style.display = "none";
+      _fx.on = false;
+    }
+  }
+
+  function showUpgradeCard(plan, cost, done) {
+    ensureCss();
+    const ov = $("ov-shop");
+    if (ov) ov.classList.add("upg-open");
+    const box = $("shop-choices");
+    if (!box) return;
+    const it = plan.it;
+    const name = done ? plan.newName : plan.oldName;
+    const meta = rarityLabel(it) + (done && plan.kind === "care" ? " · Cared for at the Blade Rack" : (done && plan.kind === "repair" ? " · Tended at the Forge" : (done && (plan.kind === "fit" || plan.kind === "strap") ? " · Fitted at the Armorer" : "")));
+    const src = icoSrc(it);
+    box.innerHTML =
+      '<div id="shop-upgrade">' +
+        '<div class="shop-upg-card">' +
+          (src ? '<img class="shop-upg-ico" alt="" src="' + esc(src) + '">' : "") +
+          "<div>" +
+            '<div class="nm ' + rarityClass(it) + '">' + esc(name || "Item") + "</div>" +
+            '<div class="shop-upg-meta">' + esc(meta) + "</div>" +
+            statRowsHtml(plan.diffs) +
+          "</div>" +
+        "</div>" +
+        (done
+          ? '<button class="btn" id="b-upg-cancel">Close</button>'
+          : '<button class="btn" id="b-upg-confirm">Confirm — ' + (cost || 0) + "g</button>" +
+            '<button class="btn" id="b-upg-cancel">Cancel</button>') +
+      "</div>";
+    const confirm = $("b-upg-confirm");
+    if (confirm) confirm.addEventListener("click", () => confirmUpgrade());
+    const cancel = $("b-upg-cancel");
+    if (cancel) cancel.addEventListener("click", () => { _pending = null; if (typeof openRefreshShop === "function") openRefreshShop(); });
+    if (typeof padFocusTo === "function") padFocusTo(confirm || cancel);
+  }
+
+  function beginUpgrade(plan, cost) {
+    if (!plan || plan.error) { msg((plan && plan.error) || "Nothing to tend.", "#c8d0e8"); return false; }
+    _pending = { plan: plan, cost: cost || 0 };
+    if (typeof SFX !== "undefined" && SFX.ensureKey) SFX.ensureKey("anvil_2");
+    showUpgradeCard(plan, cost, false);
+    return false;
+  }
+  function confirmUpgrade() {
+    const pend = _pending;
+    if (!pend || !pend.plan) return;
+    const cost = pend.cost || 0;
+    if (cost && typeof canPay === "function" && !canPay(cost, "shop").ok) {
+      if (typeof payCost === "function") payCost(cost, "shop");
+      return;
+    }
+    if (cost && typeof payCost === "function" && !payCost(cost, "shop")) return;
+    pend.plan.apply();
+    migrateUpgradeNames();
+    if (typeof msg === "function") msg(pend.plan.toast, "#c8e0b0");
+    playHammerMoment();
+    if (typeof saveGame === "function") saveGame();
+    showUpgradeCard(pend.plan, cost, true);
+    _pending = { plan: pend.plan, cost: 0, done: true };
+  }
+
+  shopRepair = function () { return beginUpgrade(planRepair(), priceCeil(25 + 15 * tBosses(), "cons")); };
+  shopRelicCare = function (stat) { return beginUpgrade(planRelicCare(stat), priceCeil(120 + 40 * tBosses(), "perm")); };
+  shopSharpen = function () { return beginUpgrade(planSharpen(), priceCeil(30 + 12 * tBosses(), "cons")); };
+  shopArmorFit = function () { return beginUpgrade(planArmorFit(), priceCeil(80 + 30 * tBosses(), "perm")); };
+  shopShieldStrap = function () { return beginUpgrade(planShieldStrap(), priceCeil(60 + 24 * tBosses(), "perm")); };
+
+  const _openClassShopV50 = openClassShop;
+  openClassShop = function (classId) {
+    migrateUpgradeNames();
+    const ov = $("ov-shop");
+    if (ov) ov.classList.remove("upg-open");
+    _pending = null;
+    _openClassShopV50(classId);
+    decorateSmithShop(classId);
+    if ((classId === "blacksmith" || classId === "weaponsmith" || classId === "armorer") && typeof SFX !== "undefined" && SFX.ensureKey) SFX.ensureKey("anvil_2");
+  };
+
+  function decorateSmithShop(classId) {
+    const box = $("shop-choices");
+    if (!box) return;
+    const btns = [...box.querySelectorAll("button.btn")];
+    const disable = (re, label) => {
+      btns.forEach(b => {
+        if (re.test(b.textContent || "")) { b.disabled = true; if (label) b.textContent = label; }
+      });
+    };
+    if (classId === "weaponsmith") {
+      const it = relicTarget();
+      if (it && it.careUsed) disable(/Relic care/i, "Relic care is done for this blade");
+    }
+    if (classId === "armorer") {
+      const ar = player.equip && player.equip.armor;
+      const sh = player.equip && player.equip.shield;
+      if (ar && ar.fitUsed) disable(/Armor fit/i, "Armor fit is done for this piece");
+      if (sh && sh.strapUsed) disable(/Shield strap/i, "This shield is already strapped");
+    }
+    if (classId === "weaponsmith" && player && player._sharpen) disable(/Temp sharpen/i, "The edge is already sharp");
+  }
+
+  const _applyPlayerV50 = (typeof applyPlayer === "function") ? applyPlayer : null;
+  if (_applyPlayerV50) {
+    applyPlayer = function (p) { _applyPlayerV50(p); migrateUpgradeNames(); };
+  }
+
+  /* ---- B: first-person glow ---- */
+  function weaponGlowStyle(it) {
+    const cared = !!(it && it.careUsed);
+    const tended = !!(it && it.forgeTended);
+    const sharp = !!(player && player._sharpen);
+    if (!cared && !tended && !sharp) return null;
+    if (cared) return { key: "care" + (sharp ? "+sharp" : ""), hot: true, rim: [255, 130, 36], ember: [255, 150, 50], embers: sharp ? 8 : 7, steel: sharp };
+    if (tended) return { key: "tend" + (sharp ? "+sharp" : ""), hot: false, rim: [255, 196, 80], ember: [255, 200, 90], embers: sharp ? 7 : 5, steel: sharp };
+    return { key: "sharp", hot: false, rim: [180, 210, 255], ember: [200, 230, 255], embers: 5, steel: true };
+  }
+  function makeGlowCanvas(src, style) {
+    const pad = 14;
+    const w = src.width, h = src.height;
+    const cv = document.createElement("canvas");
+    cv.width = w + pad * 2; cv.height = h + pad * 2;
+    const g = cv.getContext("2d");
+    const mask = document.createElement("canvas");
+    mask.width = cv.width; mask.height = cv.height;
+    const mg = mask.getContext("2d");
+    mg.drawImage(src, pad, pad);
+    mg.globalCompositeOperation = "source-in";
+    const [r, gi, b] = style.steel && !style.hot ? [200, 225, 255] : style.rim;
+    mg.fillStyle = "rgba(" + r + "," + gi + "," + b + ",1)";
+    mg.fillRect(0, 0, cv.width, cv.height);
+    g.filter = "blur(7px)";
+    g.globalAlpha = style.hot ? 0.9 : 0.75;
+    g.drawImage(mask, 0, 0);
+    g.filter = "blur(3px)";
+    g.globalAlpha = 0.7;
+    g.drawImage(mask, 0, 0);
+    g.filter = "none";
+    g.globalAlpha = 1;
+    g.drawImage(src, pad, pad);
+    cv._pad = pad;
+    return cv;
+  }
+  const _drawHandV50 = drawHand;
+  drawHand = function (g, W, H) {
+    const it = player && player.equip && player.equip.weapon;
+    const style = weaponGlowStyle(it);
+    if (!style) { _drawHandV50(g, W, H); return; }
+    const role = (it && it.hand && IMG[it.hand]) ? it.hand : "weapon_rusty_sword";
+    const img = IMG[role]; if (!img) return;
+    const iw = img.width, ih = img.height;
+    let w = Math.min(W * 0.62, H * 0.62 * iw / ih), h = w * ih / iw;
+    if (typeof LANDSCAPE_TOUCH !== "undefined" && LANDSCAPE_TOUCH) { w *= 0.85; h *= 0.85; }
+    let k = weaponAnim && weaponAnim.active ? clamp(weaponAnim.t / weaponAnim.dur, 0, 1) : 0;
+    const bobX = Math.sin(time * 1.6) * 3 + (anim && anim.type === "move" ? Math.sin(cam.bob * Math.PI) * 6 : 0);
+    const bobY = Math.abs(Math.sin(time * 1.6)) * 3 + cam.bob * 10;
+    let rot = 0, dx = 0, dy = 0;
+    if (k > 0) {
+      if (k < 0.35) { const e = k / 0.35; rot = 0.35 * e; dy = -h * 0.08 * e; dx = w * 0.05 * e; }
+      else { const e = (k - 0.35) / 0.65, s = Math.sin(e * Math.PI); rot = 0.35 - 1.25 * Math.sin(Math.min(1, e * 1.6) * Math.PI / 2) * (1 - e); dx = -w * 0.32 * s; dy = h * 0.18 * s; if (e > 0.98) rot = 0; }
+    }
+    const lv = lightLevelAt(cam.x, cam.y);
+    const lvq = Math.round(lv * 20) / 20, T = theme.torch;
+    if (!handCache.canvas || handCache.role !== role) { handCache.role = role; handCache.lv = -1; handCache.glowKey = ""; handCache.canvas = document.createElement("canvas"); handCache.canvas.width = iw; handCache.canvas.height = ih; }
+    const hc = handCache.canvas;
+    if (handCache.lv !== lvq || handCache.theme !== theme) {
+      handCache.lv = lvq; handCache.theme = theme; handCache.glowKey = "";
+      const hg = hc.getContext("2d");
+      hg.globalCompositeOperation = "source-over"; hg.clearRect(0, 0, iw, ih); hg.drawImage(img, 0, 0);
+      hg.globalCompositeOperation = "source-atop";
+      if (lvq < 1) { hg.fillStyle = "rgba(0,0,0," + clamp(1 - lvq, 0, 0.6) + ")"; hg.fillRect(0, 0, iw, ih); }
+      hg.fillStyle = "rgba(" + (T[0] * 255 | 0) + "," + (T[1] * 200 | 0) + "," + (T[2] * 140 | 0) + ",0.12)"; hg.fillRect(0, 0, iw, ih);
+    }
+    if (handCache.glowKey !== style.key) {
+      handCache.glow = makeGlowCanvas(hc, style);
+      handCache.glowKey = style.key;
+    }
+    const glow = handCache.glow, pad = glow._pad || 14;
+    const ax = W * ((typeof LANDSCAPE_TOUCH !== "undefined" && LANDSCAPE_TOUCH) ? 0.58 : 0.64) + bobX + dx;
+    const ay = H + bobY + dy + h * 0.04;
+    const sx = w / iw, sy = h / ih;
+    g.save(); g.translate(ax, ay); g.rotate(rot); g.imageSmoothingEnabled = true;
+    g.drawImage(glow, -w * 0.5 - pad * sx, -h - pad * sy, w + pad * 2 * sx, h + pad * 2 * sy);
+    const n = style.embers || 6;
+    for (let i = 0; i < n; i++) {
+      const t = n === 1 ? 0.5 : i / (n - 1);
+      const flicker = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(time * 6 + i * 1.7));
+      const x = -w * 0.02 + t * w * 0.28 + Math.sin(time * 3 + i) * 2;
+      const y = -h * 0.38 - t * h * 0.48 + Math.cos(time * 2.4 + i * 0.8) * 2;
+      const rad = (style.hot ? 2.5 : 2.1) * flicker;
+      const col = style.steel && !style.hot ? style.ember : style.ember;
+      g.fillStyle = "rgba(" + col[0] + "," + col[1] + "," + col[2] + "," + (0.35 + 0.55 * flicker) + ")";
+      g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
+  };
+
+  window.migrateUpgradeNames = migrateUpgradeNames;
+  window.weaponGlowStyle = weaponGlowStyle;
+  window.playHammerMoment = playHammerMoment;
+  if (typeof window !== "undefined" && window.__AD64) {
+    Object.assign(window.__AD64, {
+      planRepair, planRelicCare, planSharpen, planArmorFit, planShieldStrap,
+      migrateUpgradeNames,
+      upgradePending: () => _pending,
+      confirmUpgrade,
+      playHammerMoment,
+      weaponGlowStyle,
+      anvilReady: () => !!(typeof SFX !== "undefined" && SFX.buffers && SFX.buffers.anvil_2)
+    });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ensureCss);
+  else ensureCss();
 })();
 
 /* __GAME_END__ */
