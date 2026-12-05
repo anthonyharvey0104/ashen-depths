@@ -124,6 +124,18 @@ h2{font-size:26px;color:#ffd890;margin-bottom:6px;letter-spacing:2px}
 #b-gal-prev{left:calc(8px + env(safe-area-inset-left));top:50%;transform:translateY(-50%)}
 #b-gal-next{right:calc(8px + env(safe-area-inset-right));top:50%;transform:translateY(-50%)}
 #b-gal-viewer-close{top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));font-size:14px}
+#gallery-wp{display:none;position:absolute;z-index:3;left:50%;transform:translateX(-50%);bottom:calc(36px + env(safe-area-inset-bottom));width:min(560px,calc(100% - 24px));background:rgba(10,7,20,.86);border:2px solid #5a4a88;border-radius:12px;padding:8px 10px;text-align:center;color:#eee6d0}
+#gallery-wp.show{display:block}
+#gallery-wp .gal-wp-btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#gallery-wp button{min-width:44px;min-height:44px;padding:8px 16px;border-radius:10px;border:2px solid #c0a060;background:linear-gradient(#4a3a20,#2a2010);color:#fff0c8;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer}
+#gallery-wp .gal-wp-steps{font-size:13px;line-height:1.35;margin-top:6px;color:#e8dcc0}
+#gallery-wp .gal-wp-status{font-size:13px;min-height:0;margin-top:4px;color:#a8e0a0}
+#gallery-wp .gal-wp-status.err{color:#ff9a80}
+#gallery-save-fallback{display:none;position:absolute;inset:0;z-index:5;background:rgba(0,0,0,.96);flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom));touch-action:auto}
+#gallery-save-fallback.show{display:flex}
+#gallery-save-fallback .gsf-img{max-width:100%;max-height:calc(100% - 120px);object-fit:contain;pointer-events:auto;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+#gallery-save-fallback .gsf-line{color:#ffd890;font-size:14px;line-height:1.35;text-align:center;max-width:560px}
+#gallery-save-fallback button{min-width:44px;min-height:44px;padding:8px 16px;border-radius:10px;border:2px solid #8a74c0;background:linear-gradient(#3a2e60,#221a3c);color:#fff0c8;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer}
 @media (max-width:640px){.gal-grid{grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px}.gal-thumb span{font-size:10px;padding:4px}}
 </style>
 <!-- ashen-pwa:head -->
@@ -189,6 +201,16 @@ h2{font-size:26px;color:#ffd890;margin-bottom:6px;letter-spacing:2px}
     <button id="b-gal-prev" aria-label="Previous">‹</button>
     <button id="b-gal-next" aria-label="Next">›</button>
     <button id="b-gal-viewer-close" aria-label="Close image">Close</button>
+    <div id="gallery-wp" aria-label="Save this wallpaper">
+      <div class="gal-wp-btns"><button type="button" id="b-gal-share" class="gal-save">Share</button><button type="button" id="b-gal-save" class="gal-save">Save image</button></div>
+      <div class="gal-wp-steps" id="gallery-wp-steps"></div>
+      <div class="gal-wp-status" id="gallery-wp-status"></div>
+    </div>
+  </div>
+  <div id="gallery-save-fallback" aria-label="Wallpaper to save">
+    <img class="gsf-img" id="gallery-save-img" alt="Wallpaper">
+    <div class="gsf-line" id="gallery-save-line"></div>
+    <button type="button" id="b-gal-save-done">Done</button>
   </div>
 </div>
 
@@ -255,7 +277,7 @@ h2{font-size:26px;color:#ffd890;margin-bottom:6px;letter-spacing:2px}
  * broken downloads and copies hosted on other websites. */
 (function () {
   "use strict";
-  var I = {"v": 1, "version": "2.0", "code": "223fc44399ce5c4ec339fbb487ebc8c9317c904a98c91eedf78017cc69a5e502", "three": "c4dec6cb46318fdf17c20c08553bb98df2a41c8fb619375884a2edb5fcf7c3eb", "manifest": "64607542fececfa1e1a24cc18fce31d5fd92f3c4a7f4a6237e63db0d8f59fe21"};
+  var I = {"v": 1, "version": "2.0.1", "code": "70bbf6ed7cc230d7905fa02dfc947602f2656d178d20262d8299e36e041d6798", "three": "c4dec6cb46318fdf17c20c08553bb98df2a41c8fb619375884a2edb5fcf7c3eb", "manifest": "64607542fececfa1e1a24cc18fce31d5fd92f3c4a7f4a6237e63db0d8f59fe21"};
   var OFFICIAL = "https://anthonyharvey0104.github.io/ashen-depths/";
   var RETRY_KEY = "ashenDepths64.guardRetry"; // sessionStorage only; never touches saves
   var RELOAD_KEY = "ashenDepths64.guardReload"; // one automatic page reload per session for a stale page
@@ -614,7 +636,7 @@ const SAVE_KEY = "ashenDepths64.save.v1";
 const SAVE_KEY_V2 = "ashenDepths64.save.v2";
 const SAVE_KEY_V3 = "ashenDepths64.save.v3";
 const SAVE_KEY_V1_BAK = "ashenDepths64.save.v1.bak";
-const GAME_VERSION = "2.0";
+const GAME_VERSION = "2.0.1";
 // WASD_STRAFE is flipped by 64/build.py: false for web/Android (A/D turn, Q/E strafe),
 // true for Windows (--layout windows: A/D strafe, Q/E turn, version 3.3).
 const WASD_STRAFE = false;
@@ -1749,11 +1771,153 @@ function floorSignature() {
     genKind: genKind || null
   };
 }
+/* ---- 2.0.1 #7: per-run floor persistence (approved by Anthony 2026-12-05) ----
+   Each story dungeon, wild cave and Endless Descent run keeps every floor it has generated, so walking the
+   stairs no longer rerolls a floor (no more stair-hop loot farming). Rules Anthony approved:
+   1. A run ends only through the boss / champion / guardian exit (leaveDungeon(true)); the next visit is a new
+      dungeon. Return, walking out from floor 1, or dying keeps the run's floors. A new hero after retirement
+      discards every unfinished run. Wild caves also end when the caves reroll.
+   2. The 12% stair heal happens only the first time each floor is reached by going down.
+   3. Endless Descent remembers only the 10 most recent floors; AD1- codes drop stored floors (keeping the
+      current one) when the code would pass 12,000 characters.
+   Stored additively as world.activeRuns in save v3 (v stays 3). */
+const DESCENT_FLOOR_WINDOW = 10;
+const AD1_FULL_LIMIT = 12000;
+let liveFloorNum = 0; // floor number of the dungeon floor currently built in `tiles` (0 = none)
+function runKey(run) {
+  if (!run) return null;
+  if (run.kind === "descent") return "endless";
+  return run.id ? String(run.id) : null;
+}
+function activeRunsMap() {
+  if (!world.activeRuns || typeof world.activeRuns !== "object" || Array.isArray(world.activeRuns)) world.activeRuns = {};
+  return world.activeRuns;
+}
+function runState(run, create) {
+  const key = runKey(run); if (!key || !world) return null;
+  const map = activeRunsMap();
+  let st = map[key];
+  if (st && (typeof st !== "object" || st.kind !== run.kind || (run.kind === "cave" && (st.name !== run.name || st.floors !== run.floors)))) { delete map[key]; st = null; }
+  if (!st && create) {
+    st = map[key] = { kind: run.kind, id: run.id, name: run.name, floors: run.floors, baseTier: run.baseTier, bossId: run.bossId || null, themeIdx: run.themeIdx != null ? run.themeIdx : null, biome: run.biome || null, floorSnaps: {}, healedFloors: [], deepest: 1 };
+  }
+  if (st) {
+    if (!st.floorSnaps || typeof st.floorSnaps !== "object") st.floorSnaps = {};
+    if (!Array.isArray(st.healedFloors)) st.healedFloors = [];
+  }
+  return st;
+}
+function endRun(run) {
+  const key = runKey(run);
+  if (key && world && world.activeRuns) delete world.activeRuns[key];
+  liveFloorNum = 0;
+}
+function dropCaveRuns() {
+  const map = world && world.activeRuns; if (!map) return;
+  for (const k of Object.keys(map)) if (map[k] && map[k].kind === "cave") delete map[k];
+}
+function stashCurrentFloor() {
+  if (worldZone !== "dungeon" || !dungeonRun || !liveFloorNum || !tiles) return false;
+  const st = runState(dungeonRun, false); if (!st) return false;
+  const snap = snapshotDungeonFloor();
+  if (!snap) return false;
+  st.floorSnaps[liveFloorNum] = snap;
+  return true;
+}
+function trimDescentWindow(st, cur) {
+  if (!st || st.kind !== "descent") return;
+  let keys = Object.keys(st.floorSnaps).map(Number).filter(n => isFinite(n));
+  while (keys.length > DESCENT_FLOOR_WINDOW) {
+    // Evict the floor farthest (in number) from where the hero stands; ties evict the shallower floor.
+    keys.sort((a, b) => (Math.abs(b - cur) - Math.abs(a - cur)) || (a - b));
+    delete st.floorSnaps[keys[0]];
+    keys = keys.slice(1);
+  }
+}
+function arrivalFree(x, y) {
+  return canStand(x, y)
+    && !(stairs && stairs.x === x && stairs.y === y) && !(stairsUp && stairsUp.x === x && stairsUp.y === y)
+    && !monsters.some(m => m.alive && m.x === x && m.y === y) && !chests.some(c => c.x === x && c.y === y);
+}
+// Stand the hero on the nearest free walkable tile next to `tile` (never in a wall or on a monster).
+function placeBeside(tile) {
+  const prefer = [];
+  if (tile && startPos && Math.abs(startPos.x - tile.x) + Math.abs(startPos.y - tile.y) === 1) prefer.push(startPos);
+  if (tile) for (const d of DIR) prefer.push({ x: tile.x + d.x, y: tile.y + d.y });
+  let spot = prefer.find(p => arrivalFree(p.x, p.y)) || null;
+  if (!spot && tile) {
+    // widen: breadth-first over walkable tiles from the stairs
+    const seen = {}; const q = [{ x: tile.x, y: tile.y, d: 0 }]; seen[tile.x + "," + tile.y] = 1;
+    while (q.length && !spot) {
+      const c = q.shift();
+      if (c.d > 0 && arrivalFree(c.x, c.y)) { spot = c; break; }
+      if (c.d >= 6) continue;
+      for (const d of DIR) { const nx = c.x + d.x, ny = c.y + d.y, k = nx + "," + ny; if (seen[k] || !inB(nx, ny) || !isWalkTile(tiles[ny][nx])) continue; seen[k] = 1; q.push({ x: nx, y: ny, d: c.d + 1 }); }
+    }
+  }
+  if (!spot && startPos && arrivalFree(startPos.x, startPos.y)) spot = startPos;
+  if (!spot) spot = startPos || tile;
+  player.x = spot.x; player.y = spot.y;
+}
+// Load floor n of the active run: restore its snapshot if this run already has one, else generate it once.
+// arrive: "down" (beside up-stairs), "up" (beside down-stairs), "resume" / "new" (floor entry).
+function loadFloor(n, arrive) {
+  stashCurrentFloor();
+  const st = runState(dungeonRun, true);
+  floorNum = n;
+  const snap = st && st.floorSnaps[n];
+  let restored = false;
+  if (snap && snap.tiles) {
+    try { restored = restoreDungeonFloor(JSON.parse(JSON.stringify(snap))); } catch (e) { restored = false; }
+  }
+  if (!restored) generateFloor();
+  liveFloorNum = n;
+  if (arrive === "down") placeBeside(stairsUp || startPos);
+  else if (arrive === "up") placeBeside(stairs || exitPortal || startPos);
+  else if (restored) placeBeside(stairsUp || startPos);
+  if (restored || arrive === "down" || arrive === "up") { player.facing = pickStartFacing(); player.revealed = false; }
+  snapCam(); markExplored();
+  if (st) {
+    st.deepest = Math.max(st.deepest || 1, n);
+    stashCurrentFloor();
+    trimDescentWindow(st, n);
+  }
+  return restored;
+}
+function serializeActiveRuns(noSnaps) {
+  const map = (world && world.activeRuns) || {}, out = {};
+  const curKey = worldZone === "dungeon" ? runKey(dungeonRun) : null;
+  for (const k of Object.keys(map)) {
+    const st = map[k]; if (!st || typeof st !== "object") continue;
+    const snaps = {};
+    if (!noSnaps) for (const f of Object.keys(st.floorSnaps || {})) {
+      if (k === curKey && Number(f) === floorNum) continue; // the current floor travels as payload.dungeonFloor
+      snaps[f] = st.floorSnaps[f];
+    }
+    out[k] = { kind: st.kind, id: st.id, name: st.name, floors: st.floors, baseTier: st.baseTier, bossId: st.bossId || null, themeIdx: st.themeIdx != null ? st.themeIdx : null, biome: st.biome || null, floorSnaps: snaps, healedFloors: (st.healedFloors || []).slice(), deepest: st.deepest || 1 };
+    if (noSnaps) out[k].truncated = true;
+  }
+  return out;
+}
+// Turn a full v3 save into the smaller transfer form: run progress kept, stored floors dropped (current floor kept).
+function slimSaveForCode(json) {
+  try {
+    const d = JSON.parse(json);
+    const runs = d && d.world && d.world.activeRuns;
+    if (!runs || typeof runs !== "object") return null;
+    let had = false;
+    for (const k of Object.keys(runs)) { const r = runs[k]; if (r && r.floorSnaps && Object.keys(r.floorSnaps).length) had = true; if (r) { r.floorSnaps = {}; r.truncated = true; } }
+    if (!had) return null;
+    d.world.activeRunsTruncated = true;
+    return JSON.stringify(d);
+  } catch (e) { return null; }
+}
 function stashExplored() {
   if (worldZone === "town") townExplored = explored;
   else if (worldZone === "overworld") owExplored = explored;
+  else if (worldZone === "dungeon") { stashCurrentFloor(); liveFloorNum = 0; }
 }
-function resetWorld() { world = { bossesBeaten: [] , caves: [] }; townExplored = null; owExplored = null; dungeonRun = null; portals = []; props = []; stairsUp = null; exitPortal = null; mapOpen = false; worldZone = "town"; if (typeof initRetirementWorld === "function") initRetirementWorld(world); }
+function resetWorld() { liveFloorNum = 0; world = { bossesBeaten: [] , caves: [], activeRuns: {} }; townExplored = null; owExplored = null; dungeonRun = null; portals = []; props = []; stairsUp = null; exitPortal = null; mapOpen = false; worldZone = "town"; if (typeof initRetirementWorld === "function") initRetirementWorld(world); }
 function locationCaption() {
   if (worldZone === "town") return "Dawnhollow";
   if (worldZone === "overworld") return "The Ashen Road";
@@ -1843,6 +2007,7 @@ function rollCaves() {
   shuffle(slots);
   const n = randi(2, 3);
   const beaten = world.bossesBeaten.length;
+  dropCaveRuns();
   world.caves = [];
   for (let i = 0; i < n; i++) {
     const s = slots[i];
@@ -2058,12 +2223,17 @@ function enterDungeon(spec, opts) {
   closeMap(true);
   worldZone = "dungeon";
   dungeonRun = spec;
+  liveFloorNum = 0;
+  // 2.0.1 #7: an unfinished run of this dungeon resumes at floor 1 with every floor as it was left.
+  const prior = runState(spec, false);
+  const resumed = !!(prior && prior.floorSnaps && prior.floorSnaps[1] && !opts.floor);
+  if (prior && !resumed) endRun(spec);
   floorNum = opts.floor || 1;
   player.bestFloor = Math.max(player.bestFloor || 1, depth());
-  generateFloor();
+  loadFloor(floorNum, resumed ? "resume" : "new");
   fadeIn = 1;
   banner = { text: dungeonRun.name.toUpperCase(), sub: "Floor " + floorNum + (dungeonRun.floors > 0 ? (" of " + dungeonRun.floors) : ""), t: 0, color: "#ffc070", life: 2000 };
-  msg("You enter " + dungeonRun.name + ".", "#d0c8ff");
+  msg(resumed ? "You return to " + dungeonRun.name + ". The halls are as you left them." : "You enter " + dungeonRun.name + ".", "#d0c8ff");
   clearAnim();
   if (saveGame()) msg("Progress saved.", "#8a9a8a");
   if (typeof onEnterDungeonV43 === "function") onEnterDungeonV43(spec);
@@ -2075,6 +2245,8 @@ function leaveDungeon(cleared) {
   const facing = run && run.returnFacing != null ? run.returnFacing : 1;
   const wasCave = run && run.kind === "cave";
   if (player) player._sharpen = false;
+  // 2.0.1 #7: the boss / champion / guardian exit ends the run; leaving any other way keeps it.
+  if (cleared) endRun(run); else stashCurrentFloor();
   if (cleared && wasCave) rollCaves();
   enterOverworld({ at, facing, rerollCaves: false, wander: true, sub: cleared ? (run ? run.name : "The dungeon") + " is behind you." : "You leave the dark for the road." });
   fadeIn = 1;
@@ -2750,8 +2922,9 @@ function unequip(slot) {
 let saveNotice = "";
 function serialize(floorForSave) {
   const run = dungeonRun ? { kind: dungeonRun.kind, id: dungeonRun.id, name: dungeonRun.name, floors: dungeonRun.floors, baseTier: dungeonRun.baseTier, bossId: dungeonRun.bossId || null, themeIdx: dungeonRun.themeIdx, returnAt: dungeonRun.returnAt, returnFacing: dungeonRun.returnFacing, biome: dungeonRun.biome || null } : null;
+  if (run && worldZone === "dungeon") { const st = runState(dungeonRun, false); if (st) run.healedFloors = st.healedFloors.slice(); }
   const payload = { v: 3, t: Date.now(), zone: worldZone, floor: worldZone === "dungeon" ? floorNum : (floorForSave || 1), dungeon: run,
-    world: { bossesBeaten: world.bossesBeaten.slice(), caves: (world.caves || []).map(c => ({ id: c.id, name: c.name, x: c.x, y: c.y, floors: c.floors, baseTier: c.baseTier, noted: !!c.noted, visited: !!c.visited, biome: c.biome || "standard" })), townExplored: packExplored(worldZone === "town" ? explored : townExplored), owExplored: packExplored(worldZone === "overworld" ? explored : owExplored), bestDescentFloor: world.bestDescentFloor || 0, ashfallSeen: !!world.ashfallSeen, lorePages: (world.lorePages || []).slice(), scrapsFound: (world.scrapsFound || []).slice() },
+    world: { bossesBeaten: world.bossesBeaten.slice(), caves: (world.caves || []).map(c => ({ id: c.id, name: c.name, x: c.x, y: c.y, floors: c.floors, baseTier: c.baseTier, noted: !!c.noted, visited: !!c.visited, biome: c.biome || "standard" })), townExplored: packExplored(worldZone === "town" ? explored : townExplored), owExplored: packExplored(worldZone === "overworld" ? explored : owExplored), bestDescentFloor: world.bestDescentFloor || 0, ashfallSeen: !!world.ashfallSeen, lorePages: (world.lorePages || []).slice(), scrapsFound: (world.scrapsFound || []).slice(), activeRuns: serializeActiveRuns(serialize._noSnaps) },
     p: {
     hp: player.hp, baseMaxHp: player.baseMaxHp, baseAtk: player.baseAtk, baseDef: player.baseDef, level: player.level, xp: player.xp, gold: player.gold,
     equip: player.equip, inv: player.inv, kills: player.kills, deaths: player.deaths, bestFloor: player.bestFloor, x: player.x, y: player.y, facing: player.facing, _sharpen: !!player._sharpen, _loaf: !!player._loaf, bestDescentFloor: player.bestDescentFloor || 0, descentMilestones: (player.descentMilestones || []).slice(), dawnWard: player.dawnWard || 0 } };
@@ -2765,7 +2938,8 @@ function serializeV1Compat(floorForSave) {
   const v1Floor = Math.max(1, Math.min(15, worldZone === "dungeon" ? (floorNum || 1) : 1));
   const p = Object.assign({}, v2.p);
   if (typeof p.bestFloor === "number") p.bestFloor = Math.max(1, Math.min(15, p.bestFloor));
-  return JSON.stringify({ v: 1, t: v2.t, floor: v1Floor, p, world: v2.world, zone: v2.zone, dungeon: v2.dungeon });
+  const w1 = Object.assign({}, v2.world); delete w1.activeRuns; // compatibility shadow: no stored floors
+  return JSON.stringify({ v: 1, t: v2.t, floor: v1Floor, p, world: w1, zone: v2.zone, dungeon: v2.dungeon });
 }
 function isGenuineV1(d) { return !!(d && d.v === 1 && d.p && !d.world); }
 function backupV1IfNeeded() {
@@ -2776,6 +2950,7 @@ function backupV1IfNeeded() {
 function serializeV2Compat(floorForSave) {
   const d = JSON.parse(serialize(floorForSave));
   d.v = 2;
+  if (d.world) delete d.world.activeRuns; // compatibility shadow: SAVE_KEY_V3 holds the stored floors
   return JSON.stringify(d);
 }
 function saveGame(floorForSave) {
@@ -2783,7 +2958,14 @@ function saveGame(floorForSave) {
   backupV1IfNeeded();
   const v3 = serialize(floorForSave);
   let ok = false;
-  try { if (typeof SAVE_KEY_V3 !== "undefined") Store.set(SAVE_KEY_V3, v3); } catch (e) { }
+  try {
+    if (typeof SAVE_KEY_V3 !== "undefined" && !Store.set(SAVE_KEY_V3, v3) && Store.available) {
+      // 2.0.1: if stored floors overflow storage, keep run progress but drop other floors; never leave a stale v3.
+      serialize._noSnaps = true;
+      let slim = null; try { slim = serialize(floorForSave); } finally { serialize._noSnaps = false; }
+      if (!Store.set(SAVE_KEY_V3, slim)) Store.remove(SAVE_KEY_V3);
+    }
+  } catch (e) { serialize._noSnaps = false; }
   try { ok = Store.set(SAVE_KEY_V2, serializeV2Compat(floorForSave)); } catch (e) { ok = false; }
   try { Store.set(SAVE_KEY, serializeV1Compat(floorForSave)); } catch (e) { }
   if (ok) saveGame._warned = false;
@@ -2891,6 +3073,26 @@ function applySave(d) {
   }
   worldZone = d.zone || "town";
   floorNum = clamp(d.floor | 0, 1, 999);
+  // 2.0.1 #7: stored floors of unfinished runs (additive; older saves have none).
+  liveFloorNum = 0;
+  const ar = d.world && d.world.activeRuns;
+  world.activeRuns = {};
+  if (ar && typeof ar === "object" && !Array.isArray(ar)) for (const k of Object.keys(ar)) {
+    const r = ar[k]; if (!r || typeof r !== "object" || !r.kind) continue;
+    world.activeRuns[k] = { kind: r.kind, id: r.id, name: r.name, floors: r.floors, baseTier: r.baseTier, bossId: r.bossId || null, themeIdx: r.themeIdx != null ? r.themeIdx : null, biome: r.biome || null,
+      floorSnaps: (r.floorSnaps && typeof r.floorSnaps === "object") ? r.floorSnaps : {}, healedFloors: Array.isArray(r.healedFloors) ? r.healedFloors.filter(n => typeof n === "number") : [], deepest: r.deepest || 1 };
+  }
+  if (worldZone === "dungeon" && dungeonRun) {
+    const hadRun = !!world.activeRuns[runKey(dungeonRun)];
+    const st = runState(dungeonRun, true);
+    if (st) {
+      if (d.dungeonFloor && d.dungeonFloor.tiles && !st.floorSnaps[floorNum]) st.floorSnaps[floorNum] = JSON.parse(JSON.stringify(d.dungeonFloor));
+      if (Array.isArray(d.dungeon.healedFloors)) for (const n of d.dungeon.healedFloors) if (typeof n === "number" && st.healedFloors.indexOf(n) < 0) st.healedFloors.push(n);
+      // A pre-2.0.1 mid-dungeon save: treat the current floor as already healed so hopping back down cannot re-heal it.
+      if (!hadRun && floorNum > 1 && st.healedFloors.indexOf(floorNum) < 0) st.healedFloors.push(floorNum);
+      st.deepest = Math.max(st.deepest || 1, floorNum);
+    }
+  }
   if (typeof applyRetirementWorld === "function") applyRetirementWorld(d);
   return floorNum;
 }
@@ -3575,19 +3777,25 @@ function readScroll(sub) {
 }
 function descend() {
   if (dungeonRun && dungeonRun.floors > 0 && floorNum >= dungeonRun.floors) return;
-  SFX.stairs(); floorNum++;
+  SFX.stairs();
+  const target = floorNum + 1;
+  const isBoss = (typeof isRunBossFloor === "function") ? isRunBossFloor(target) : (dungeonRun && dungeonRun.floors > 0 && target === dungeonRun.floors);
+  loadFloor(target, "down");
   player.bestFloor = Math.max(player.bestFloor, depth());
-  const isBoss = (typeof isRunBossFloor === "function") ? isRunBossFloor(floorNum) : (dungeonRun && dungeonRun.floors > 0 && floorNum === dungeonRun.floors);
-  generateFloor();
-  heal(Math.ceil(maxHp() * 0.12), true);
+  // 2.0.1 #7: the 12% stair heal only on the first time this run reaches the floor.
+  const st = runState(dungeonRun, false);
+  if (!st || st.healedFloors.indexOf(floorNum) < 0) {
+    heal(Math.ceil(maxHp() * 0.12), true);
+    if (st) st.healedFloors.push(floorNum);
+  }
   banner = { text: "FLOOR " + floorNum, sub: theme.name + (isBoss ? " — a presence waits below." : ""), t: 0, color: isBoss ? "#ff9090" : "#e0d8c0", life: 1800 };
   msg("You descend to floor " + floorNum + ((dungeonRun && dungeonRun.floors > 0) ? (" of " + dungeonRun.floors) : "") + " (" + genKind.replace("mixed:", "mixed ") + ").", "#d0c8ff");
   clearAnim(); fadeIn = 1;
   if (saveGame()) msg("Progress saved.", "#8a9a8a");
 }
 function ascend() {
-  SFX.stairs(); floorNum = Math.max(1, floorNum - 1);
-  generateFloor();
+  SFX.stairs();
+  loadFloor(Math.max(1, floorNum - 1), "up"); // 2.0.1 #7: the floor above is restored, not rerolled
   banner = { text: "FLOOR " + floorNum, sub: "You climb toward the light.", t: 0, color: "#e0d8c0", life: 1600 };
   msg("You climb to floor " + floorNum + ".", "#d0c8ff");
   clearAnim(); fadeIn = 1;
@@ -4166,7 +4374,8 @@ function continueGame() {
     msg(n === 1 ? "One item in the save didn't fit the pack and was left behind." : (n + " items in the save didn't fit the pack and were left behind."), "#ffb090");
   }
   if (worldZone === "dungeon" && dungeonRun) {
-    const snap = sv.dungeonFloor;
+    const snap = sv.dungeonFloor ? JSON.parse(JSON.stringify(sv.dungeonFloor)) : null;
+    liveFloorNum = 0;
     if (snap && snap.tiles && restoreDungeonFloor(snap)) {
       if (at && canStand(at.x, at.y)) { player.x = at.x; player.y = at.y; if (facing != null) player.facing = facing; snapCam(); }
       // Fog comes from the snapshot; do not re-reveal a radius around the hero.
@@ -4174,6 +4383,8 @@ function continueGame() {
       generateFloor();
       if (at && canStand(at.x, at.y)) { player.x = at.x; player.y = at.y; if (facing != null) player.facing = facing; snapCam(); markExplored(); }
     }
+    liveFloorNum = floorNum;
+    if (runState(dungeonRun, true)) stashCurrentFloor();
     clearAnim();
     banner = { text: dungeonRun.name.toUpperCase(), sub: "Welcome back. Floor " + floorNum + (dungeonRun.floors > 0 ? (" of " + dungeonRun.floors) : ""), t: 0, color: "#e0d8c0", life: 2000 };
     if (typeof onEnterDungeonV43 === "function") onEnterDungeonV43(dungeonRun);
@@ -4364,11 +4575,117 @@ function renderGalleryViewer() {
   const it = items[galleryIndex];
   const img = $("gallery-full");
   const cap = $("gallery-caption");
-  if (!it) { img.removeAttribute("src"); cap.textContent = ""; return; }
+  if (!it) { img.removeAttribute("src"); cap.textContent = ""; updateWallpaperBar(null); return; }
   img.src = galleryUrl(it, "f");
   img.alt = it.n;
   cap.textContent = it.n + (items.length ? "  ·  " + (galleryIndex + 1) + " / " + items.length : "");
+  hideWallpaperFallback();
+  updateWallpaperBar(it);
 }
+/* ---- 2.0.1 #4: wallpaper Share / Save image + honest steps (the app cannot set a wallpaper itself) ---- */
+const WP_STEPS_IOS = "This app can't set your iPhone wallpaper. Tap Share, then Save Image (or Save to Photos). After it's in Photos, go to Settings \u2192 Wallpaper \u2192 Add New Wallpaper and choose the picture.";
+const WP_FALLBACK_IOS = "Press and hold the picture, tap Add to Photos, then go to Settings \u2192 Wallpaper \u2192 Add New Wallpaper.";
+const WP_STEPS_OTHER = "This app can't set your device wallpaper. Tap Share or Save image to keep the picture, then set it in your device wallpaper settings.";
+let wpFileCache = { id: null, file: null, promise: null };
+function isWallpaperItem(it) {
+  if (!it) return false;
+  const id = String(it.id || ""), n = String(it.n || "");
+  return /^wallpaper_/i.test(id) || (it.c === "Bonus / Wallpapers" && /wallpaper/i.test(id + " " + n));
+}
+function isPhoneWallpaper(it) { return isWallpaperItem(it) && /phone/i.test(String(it.id || "") + " " + String(it.n || "")); }
+function galleryIsIOS() { const ua = navigator.userAgent || ""; return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1); }
+function galleryNativeApp() { return !!(window.AshenAndroid || (window.ashenDesktop && typeof window.ashenDesktop.quit === "function")); }
+function wallpaperSteps(it) { return (isPhoneWallpaper(it) && galleryIsIOS()) ? WP_STEPS_IOS : WP_STEPS_OTHER; }
+function wallpaperShareAvailable() {
+  if (galleryNativeApp() || !navigator.share || !navigator.canShare) return false;
+  try { return navigator.canShare({ files: [new File([new Uint8Array([255, 216, 255])], "probe.jpg", { type: "image/jpeg" })] }); } catch (e) { return false; }
+}
+function wallpaperFileName(it, ext) {
+  const id = String(it.id || "wallpaper");
+  const kind = /phone/i.test(id) ? "phone" : (/desktop/i.test(id) ? "desktop" : "art");
+  const m = id.match(/^wallpaper_([A-Z])_/i);
+  return "ashen-depths-" + kind + "-wallpaper" + (m ? "-" + m[1].toLowerCase() : "") + "." + ext;
+}
+// Full-size image (never the thumbnail) as a File; re-encoded to JPEG so Photos / wallpaper pickers accept it.
+function wallpaperFile(it) {
+  if (wpFileCache.id === it.id && (wpFileCache.file || wpFileCache.promise)) return wpFileCache.file ? Promise.resolve(wpFileCache.file) : wpFileCache.promise;
+  const url = galleryUrl(it, "f");
+  const p = fetch(url).then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); }).then(blob => {
+    const asIs = () => new File([blob], wallpaperFileName(it, /png/.test(blob.type) ? "png" : (/jpe?g/.test(blob.type) ? "jpg" : "webp")), { type: blob.type || "image/webp" });
+    if (typeof createImageBitmap !== "function") return asIs();
+    return createImageBitmap(blob).then(bmp => new Promise(res => {
+      try {
+        const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+        c.getContext("2d").drawImage(bmp, 0, 0);
+        c.toBlob(b => res(b ? new File([b], wallpaperFileName(it, "jpg"), { type: "image/jpeg" }) : asIs()), "image/jpeg", 0.95);
+      } catch (e) { res(asIs()); }
+    })).catch(asIs);
+  }).then(f => { if (wpFileCache.id === it.id) { wpFileCache.file = f; wpFileCache.promise = null; } return f; });
+  wpFileCache = { id: it.id, file: null, promise: p };
+  p.catch(() => { if (wpFileCache.id === it.id) wpFileCache = { id: null, file: null, promise: null }; });
+  return p;
+}
+function wallpaperStatus(t, err) { const s = $("gallery-wp-status"); if (s) { s.textContent = t || ""; s.className = "gal-wp-status" + (err ? " err" : ""); } }
+function updateWallpaperBar(it) {
+  const bar = $("gallery-wp"); if (!bar) return;
+  const on = isWallpaperItem(it);
+  bar.classList.toggle("show", on);
+  wallpaperStatus("");
+  if (!on) return;
+  $("b-gal-share").style.display = wallpaperShareAvailable() ? "" : "none";
+  $("gallery-wp-steps").textContent = wallpaperSteps(it);
+  wallpaperFile(it).catch(() => { }); // warm up so Share runs inside the tap on iPhone
+}
+function currentGalleryItem() { return galleryItems()[galleryIndex] || null; }
+function wallpaperShare() {
+  const it = currentGalleryItem(); if (!isWallpaperItem(it)) return;
+  const go = (file) => {
+    try { if (!navigator.canShare({ files: [file] })) { wallpaperSave(); return; } } catch (e) { wallpaperSave(); return; }
+    navigator.share({ files: [file], title: it.n, text: wallpaperSteps(it) })
+      .then(() => wallpaperStatus("Shared. Now set it from your Photos or wallpaper settings."))
+      .catch(e => {
+        if (e && e.name === "AbortError") return;
+        if (e && e.name === "NotAllowedError") { wallpaperStatus("Tap Share again.", true); return; }
+        wallpaperStatus("Sharing didn't work here.", true); wallpaperSave(true);
+      });
+  };
+  if (wpFileCache.id === it.id && wpFileCache.file) { go(wpFileCache.file); return; }
+  wallpaperStatus("Preparing the picture\u2026");
+  wallpaperFile(it).then(f => { wallpaperStatus(""); go(f); }).catch(() => { wallpaperStatus("Couldn't load the picture.", true); });
+}
+function showWallpaperFallback(file, it) {
+  const box = $("gallery-save-fallback"), img = $("gallery-save-img"); if (!box || !img) return;
+  if (img.dataset.url) { try { URL.revokeObjectURL(img.dataset.url); } catch (e) { } }
+  const url = URL.createObjectURL(file); img.dataset.url = url; img.src = url; img.alt = it.n;
+  $("gallery-save-line").textContent = galleryIsIOS() ? WP_FALLBACK_IOS : "Press and hold (or right-click) the picture to save it, then set it in your device wallpaper settings.";
+  box.classList.add("show");
+}
+function hideWallpaperFallback() {
+  const box = $("gallery-save-fallback"), img = $("gallery-save-img");
+  if (box) box.classList.remove("show");
+  if (img) { if (img.dataset.url) { try { URL.revokeObjectURL(img.dataset.url); } catch (e) { } delete img.dataset.url; } img.removeAttribute("src"); }
+}
+function blobToBase64(blob) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).replace(/^data:[^,]*,/, "")); r.onerror = rej; r.readAsDataURL(blob); });
+}
+function wallpaperSave(fromShareFailure) {
+  const it = currentGalleryItem(); if (!isWallpaperItem(it)) return;
+  wallpaperStatus("Preparing the picture\u2026");
+  wallpaperFile(it).then(file => {
+    // Android app: hand the picture to the system Save dialog.
+    if (window.AshenAndroid && typeof AshenAndroid.saveImage === "function") {
+      return blobToBase64(file).then(b64 => { AshenAndroid.saveImage(file.name, b64, file.type || "image/jpeg"); wallpaperStatus("Choose where to save the picture."); });
+    }
+    // iPhone / iPad (or Android without the bridge): a long-pressable copy of the picture.
+    if (galleryIsIOS() || fromShareFailure || window.AshenAndroid) { wallpaperStatus(""); showWallpaperFallback(file, it); return; }
+    // Windows app and desktop browsers: a normal file download / Save As.
+    const url = URL.createObjectURL(file);
+    const a = document.createElement("a"); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 8000);
+    wallpaperStatus("Saved as " + file.name + ".");
+  }).catch(() => wallpaperStatus("Couldn't load the picture.", true));
+}
+
 function openGallery() {
   if (typeof isGalleryUnlocked === "function" && !isGalleryUnlocked()) { if (typeof showGalleryLocked === "function") showGalleryLocked(); else msg("The Art Gallery is locked until a hero retires.", "#c8b8e0"); return; }
   if (mode !== "title") return;
@@ -4402,6 +4719,7 @@ function closeGalleryViewer() {
   if (!galleryViewer) return;
   galleryViewer = false;
   $("gallery-viewer").classList.remove("show");
+  hideWallpaperFallback(); updateWallpaperBar(null);
   const img = $("gallery-full");
   if (img) img.removeAttribute("src");
   renderGalleryGrid();
@@ -4419,6 +4737,7 @@ function galleryFocusMove(d) {
 }
 function galleryKey(code) {
   if (galleryViewer) {
+    if (code === "Escape" && $("gallery-save-fallback") && $("gallery-save-fallback").classList.contains("show")) { hideWallpaperFallback(); return true; }
     if (code === "Escape") closeGalleryViewer();
     else if (code === "ArrowLeft" || code === "KeyA" || code === "KeyQ") galleryDelta(-1);
     else if (code === "ArrowRight" || code === "KeyD" || code === "KeyE" || code === "Space") galleryDelta(1);
@@ -4441,6 +4760,9 @@ function bindGallery() {
   if ($("b-gal-viewer-close")) $("b-gal-viewer-close").addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); closeGalleryViewer(); });
   if ($("b-gal-prev")) $("b-gal-prev").addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); galleryDelta(-1); });
   if ($("b-gal-next")) $("b-gal-next").addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); galleryDelta(1); });
+  if ($("b-gal-share")) $("b-gal-share").addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); wallpaperShare(); });
+  if ($("b-gal-save")) $("b-gal-save").addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); wallpaperSave(false); });
+  if ($("b-gal-save-done")) $("b-gal-save-done").addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); hideWallpaperFallback(); });
   if ($("gallery-scroll")) $("gallery-scroll").addEventListener("click", e => {
     const th = e.target.closest("[data-gal]");
     if (th) { e.preventDefault(); openGalleryItem(+th.dataset.gal); }
@@ -4449,7 +4771,7 @@ function bindGallery() {
   if (viewer) {
     let sx = 0, sy = 0, tracking = false;
     viewer.addEventListener("pointerdown", e => {
-      if (e.target.closest("button")) return;
+      if (e.target.closest("button") || e.target.closest("#gallery-wp")) return;
       tracking = true; sx = e.clientX; sy = e.clientY;
     });
     const end = e => {
@@ -4508,9 +4830,14 @@ function bindInput() {
   window.addEventListener("keydown", onKey);
   ["touchend", "click", "keydown", "pointerup"].forEach(t => document.addEventListener(t, () => SFX.unlock(), { capture: true, passive: true }));
   document.addEventListener("pointerdown", e => { if (e.pointerType === "touch" && !SHOW_TOUCH) setTouch(true); }, { capture: true, passive: true });
-  const prevent = e => { if (!e.target.closest || !e.target.closest("#bag, #inv .panel, #ov-gallery, #gallery-scroll, #gallery-viewer")) e.preventDefault(); };
+  // Scrollable panels are exempt from the document-wide touchmove block (2.0.1 #5: shop, sell list, talk,
+  // transfer, retire confirm, journal, lore). The block itself stays so the game view never drags or rubber-bands.
+  const SCROLL_OK = "#bag, #inv .panel, #ov-gallery, #gallery-scroll, #gallery-viewer, #ov-shop, #shop-sell-list, #shop-choices, #shop-body, #ov-talk, #ov-transfer, #ov-retire-confirm, #jr-list, #jr-read, #lore-body, #gallery-save-fallback";
+  const prevent = e => { if (!e.target.closest || !e.target.closest(SCROLL_OK)) e.preventDefault(); };
   document.addEventListener("touchmove", prevent, { passive: false });
-  ["gesturestart", "gesturechange", "gestureend", "dblclick", "contextmenu"].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+  ["gesturestart", "gesturechange", "gestureend", "dblclick"].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+  // 2.0.1 #4: long-press "Save Image" works only on the wallpaper save fallback image; everywhere else stays blocked.
+  document.addEventListener("contextmenu", e => { if (!(e.target && e.target.closest && e.target.closest("#gallery-save-fallback .gsf-img"))) e.preventDefault(); }, { passive: false });
   bindHold("d-fwd", "fwd"); bindHold("d-back", "back"); bindHold("d-sl", "sl"); bindHold("d-sr", "sr"); bindHold("d-tl", "tl"); bindHold("d-tr", "tr");
   bindHold("btn-atk", "atk"); bindTap("btn-wait", () => dispatch("wait")); bindTap("btn-potion", () => { if (mapOpen || animating) return; drinkPotion(); });
   bindTap("btn-inv", () => mode === "inv" ? closeInv() : openInv()); bindTap("btn-pause", () => { if (mode === "inv") closeInv(); else togglePause(); });
@@ -4676,10 +5003,14 @@ window.__AD64 = {
   state: () => ({ mode, floor: floorNum, gen: genKind, theme: theme && theme.name, zone: worldZone, depth: depth(), animating, mapOpen, location: locationCaption(), bossesBeaten: (world.bossesBeaten || []).slice(), caves: (world.caves || []).map(c => ({ id: c.id, name: c.name, floors: c.floors, x: c.x, y: c.y })), dungeon: dungeonRun && { id: dungeonRun.id, name: dungeonRun.name, kind: dungeonRun.kind, floor: floorNum, floors: dungeonRun.floors, baseTier: dungeonRun.baseTier }, portals: portals.map(p => ({ x: p.x, y: p.y, kind: p.kind, id: p.id || null })), player: player && { x: player.x, y: player.y, facing: player.facing, hp: player.hp, maxHp: player && player.baseMaxHp != null ? maxHp() : 0, level: player.level, gold: player.gold, inv: player.inv && player.inv.length, weapon: player.equip && player.equip.weapon && player.equip.weapon.name }, monsters: monsters.filter(m => m.alive).length, boss: currentBoss && { name: currentBoss.name, title: currentBoss.title || "Champion", color: currentBoss.color || "#ff9a50", intro: currentBoss.intro || "", hp: currentBoss.hp, x: currentBoss.x, y: currentBoss.y, seen: currentBoss.seen, storyBoss: !!currentBoss.storyBoss }, chests: chests.length, items: floorItems.length, torches: torches.length, view: [viewW, viewH], touch: SHOW_TOUCH, landscape: LANDSCAPE_TOUCH, gl: renderer && renderer.getContext() && renderer.getContext().constructor.name, buffer: renderer && [renderer.domElement.width, renderer.domElement.height], drawCalls: renderer && renderer.info.render.calls, pdb: renderer && renderer.getContext().getContextAttributes().preserveDrawingBuffer, aa: renderer && renderer.getContext().getContextAttributes().antialias, tris: renderer && renderer.info.render.triangles }),
   cull: () => ({ ...cullStats }), lastMsg: () => msgs.length ? msgs[msgs.length - 1].text : "", toTitle: () => goTitle(),
   openGallery, closeGallery, openGalleryItem, galleryDelta, closeGalleryViewer, galleryState,
+  wallpaper: () => { const it = currentGalleryItem(); return { item: it && it.id, isWallpaper: isWallpaperItem(it), phone: isPhoneWallpaper(it), bar: !!($("gallery-wp") && $("gallery-wp").classList.contains("show")), share: wallpaperShareAvailable(), steps: $("gallery-wp-steps") ? $("gallery-wp-steps").textContent : "", fullUrl: it ? galleryUrl(it, "f") : null, fallback: !!($("gallery-save-fallback") && $("gallery-save-fallback").classList.contains("show")) }; },
+  wallpaperFile: () => { const it = currentGalleryItem(); return isWallpaperItem(it) ? wallpaperFile(it).then(f => createImageBitmap(f).then(b => ({ name: f.name, type: f.type, size: f.size, w: b.width, h: b.height }))) : Promise.resolve(null); },
   startNew, continueGame, dispatch, openInv, closeInv, readSave, saveGame: () => saveGame(floorNum),
   give(n) { for (let i = 0; i < (n || 8); i++) addToInv(rollLoot(depth() + 3, i % 3)); addToInv(makeKey(1)); addToInv(makeScroll("fireball")); addToInv(makeScroll("return")); },
   gotoFloor(f) {
     if (worldZone !== "dungeon" || !dungeonRun) startBossDungeon("morgana");
+    // debug jump: always a freshly generated floor f (drops any stored copy of that floor first)
+    const st = runState(dungeonRun, false); if (st && st.floorSnaps) delete st.floorSnaps[f | 0];
     floorNum = Math.max(0, (f | 0) - 1); descend();
   },
   enterTown: () => { mode = "play"; enterTown({}); },
@@ -4687,6 +5018,8 @@ window.__AD64 = {
   enterDungeon: (id) => { mode = "play"; startBossDungeon(id || "morgana"); },
   enterCave: () => { const c = (world.caves || [])[0]; if (!c) { rollCaves(); } const cave = (world.caves || [])[0]; if (cave) { mode = "play"; startCave(cave, { x: cave.x, y: cave.y }); return true; } return false; },
   leaveDungeon: (cleared) => leaveDungeon(!!cleared),
+  activeRuns: () => { const m = (world && world.activeRuns) || {}; const o = {}; for (const k of Object.keys(m)) o[k] = { kind: m[k].kind, floors: Object.keys(m[k].floorSnaps || {}).map(Number).sort((a, b) => a - b), healedFloors: (m[k].healedFloors || []).slice(), deepest: m[k].deepest || 1, truncated: !!m[k].truncated }; return o; },
+  liveFloor: () => liveFloorNum, runKey: () => runKey(dungeonRun), slimSaveForCode: (j) => slimSaveForCode(j), ad1Limit: AD1_FULL_LIMIT,
   toggleMap, openMap, closeMap,
   writeV1Save(bestFloor, opts) {
     opts = opts || {};
@@ -5220,7 +5553,12 @@ function ensureV43Dom() {
 #ov-shop.sell-open #shop-body,#ov-shop.sell-open #b-shop-close{display:none}
 #ov-shop.sell-open #shop-choices{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;margin-top:8px}
 #ov-shop.sell-open #shop-sell-list{flex:1 1 auto;min-height:72px;max-height:none;overflow-y:auto}
-@media (max-height:500px){#ov-shop.sell-open .panel{padding:8px 14px}#ov-shop.sell-open #b-sell-confirm,#ov-shop.sell-open #b-sell-cancel{padding:8px 10px;margin:4px auto;font-size:16px}#ov-shop.sell-open #shop-sell-total{margin:2px 0 4px}}
+#shop-sell-list,#shop-choices{touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+#ov-shop .panel{max-height:100%;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}
+#ov-shop #shop-title,#ov-shop #shop-body,#ov-shop #b-shop-close{flex:0 0 auto}
+#ov-shop #shop-choices{flex:1 1 auto;min-height:0;overflow-y:auto;touch-action:pan-y}
+#ov-shop.sell-open #shop-sell-list{touch-action:pan-y}
+@media (max-height:500px){#ov-shop .panel{padding:8px 14px}#ov-shop #shop-choices{gap:5px;margin-top:6px}#ov-shop #b-shop-close{margin:4px auto;padding:8px 10px}#ov-shop.sell-open .panel{padding:8px 14px}#ov-shop.sell-open #b-sell-confirm,#ov-shop.sell-open #b-sell-cancel{padding:8px 10px;margin:4px auto;font-size:16px}#ov-shop.sell-open #shop-sell-total{margin:2px 0 4px}}
 #fairy-layer{position:fixed;inset:0;pointer-events:none;z-index:90}
 #b-gallery[disabled],#b-gallery.locked{opacity:.45;filter:grayscale(.4)}
 #fx-row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
@@ -6718,6 +7056,7 @@ function finishRetirementCeremony() {
   const classId = _ceremony.classId, gold = _ceremony.gold || 0;
   const relics = stripRelicsFromHero(player);
   world.retired = world.retired || [];
+  world.activeRuns = {}; // 2.0.1 #7: the new hero never inherits the old hero's unfinished dungeon runs
   world.retired.push({
     id: "r" + Date.now(), classId: classId, name: player.name || "Torchbearer",
     portraitId: normalizeHeroPortrait(player.portraitId),
@@ -7879,6 +8218,7 @@ if (typeof window !== "undefined" && window.__AD64) {
     shuffle(slots);
     const n = randi(2, 3);
     const beaten = world.bossesBeaten.length;
+    if (typeof dropCaveRuns === "function") dropCaveRuns(); // 2.0.1 #7: new caves are new runs
     world.caves = [];
     const used = {};
     for (let i = 0; i < n; i++) {
@@ -9040,7 +9380,68 @@ if (typeof window !== "undefined" && window.__AD64) {
     return _act(m, done);
   };
 
+  /* ---- 2.0.1 #6: casters stand still on any turn they cast (approved by Anthony 2026-12-05) ----
+     One actMonster call is one turn. If a caster (Acolyte "ranged", Ember Moth "kite", Censer Monk heal,
+     or any boss / champion) casts, it does not move that turn: no step, chase, wander or teleport.
+     Cast cadence is unchanged. If a code path ever does both, the move is undone (the spell still
+     resolves) and __AD64.casterGuard counts it so the regression test fails. No boss phases or enrage. */
+  function isCasterTurn(m) { return !!(m && m.alive && (m.isBoss || m.ai === "ranged" || m.ai === "kite" || m.ai === "support")); }
+  let openCast = null;
+  const _launchBolt = launchBolt;
+  window.launchBolt = function (from) {
+    if (openCast && from === openCast.m) openCast.cast = true;
+    return _launchBolt.apply(this, arguments);
+  };
+  const CASTER_LOG_MAX = 400;
+  function logCasterTurn(rec) {
+    if (typeof __AD64 === "undefined" || !__AD64) return;
+    const log = __AD64.casterLog || (__AD64.casterLog = []);
+    log.push(rec); if (log.length > CASTER_LOG_MAX) log.splice(0, log.length - CASTER_LOG_MAX);
+  }
+  const _actGuarded = window.actMonster;
+  window.actMonster = function (m, done) {
+    if (!isCasterTurn(m)) return _actGuarded(m, done);
+    const st = { m: m, x: m.x, y: m.y, cast: false, charges: m.charges || 0 };
+    const prev = openCast; openCast = st;
+    let finished = false;
+    const finish = function () {
+      if (finished) return; finished = true;
+      if (m.ai === "support" && (m.charges || 0) < st.charges) st.cast = true; // a heal is a spell
+      const moved = m.x !== st.x || m.y !== st.y;
+      logCasterTurn({ type: m.type, ai: m.ai || null, boss: !!m.isBoss, cast: st.cast, moved: moved && !st.cast, from: [st.x, st.y], to: [m.x, m.y] });
+      if (st.cast && moved) {
+        m.x = st.x; m.y = st.y; // stand still wins
+        if (typeof __AD64 !== "undefined" && __AD64) {
+          __AD64.casterGuard = (__AD64.casterGuard || 0) + 1;
+          __AD64.casterGuardLast = { type: m.type, ai: m.ai, name: m.name };
+        }
+      }
+      return done.apply(this, arguments);
+    };
+    try { return _actGuarded(m, finish); }
+    finally { if (openCast === st) openCast = prev; }
+  };
+
   if (typeof __AD64 !== "undefined" && __AD64) {
+    __AD64.casterGuard = 0;
+    __AD64.casterLog = [];
+    // Test helper: put a monster of `type` in sight of the hero at Chebyshev/Manhattan distance `d` (work-copy tests only).
+    __AD64.spawnInSight = function (type, d) {
+      if (worldZone !== "dungeon") return null;
+      const cands = [];
+      for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) {
+        if (dist(x, y, player.x, player.y) !== d) continue;
+        if (!isWalkTile(tiles[y][x]) || occupied(x, y) || !los(x, y, player.x, player.y)) continue;
+        cands.push({ x: x, y: y });
+      }
+      if (!cands.length) return null;
+      const c = cands[0];
+      const mm = spawnMonster(type, c.x, c.y, { noElite: true });
+      if (mm) { mm.hp = mm.maxHp = 9999; }
+      return mm ? { x: mm.x, y: mm.y, type: mm.type, ai: mm.ai } : null;
+    };
+    __AD64.monstersOf = function (type) { return (monsters || []).filter(function (m) { return m.alive && m.type === type; }).map(function (m) { return { x: m.x, y: m.y, cd: m.cd || 0, ai: m.ai, charges: m.charges || 0 }; }); };
+    __AD64.clearMonsters = function () { (monsters || []).forEach(function (m) { if (!m.isBoss) { m.alive = false; if (m.mesh && m.mesh.parent) m.mesh.parent.remove(m.mesh); if (m.aura && m.aura.parent) m.aura.parent.remove(m.aura); } }); monsters = (monsters || []).filter(function (m) { return m.alive; }); };
     __AD64.wave1Types = function () { return Object.keys(WAVE1); };
     __AD64.wave1Def = function (id) { return WAVE1[id]; };
     __AD64.pickDungeonMonster = window.pickDungeonMonster;
@@ -9779,6 +10180,7 @@ if (typeof window !== "undefined" && window.__AD64) {
 (function () {
   "use strict";
   const PREFIX = "AD1-";
+  const TRUNC_NOTE = "This code includes your current floor. Other floors of an unfinished dungeon will be rolled fresh on the other device.";
   const UNDO_KEY = "ashenDepths64.save.undo";
 
   /* ---- code format ---- */
@@ -9960,6 +10362,14 @@ if (typeof window !== "undefined" && window.__AD64) {
     const raw = currentSaveText();
     if (!raw) { status("No saved hero yet.", "err"); return; }
     lastCode = await encodeSave(raw);
+    // 2.0.1 #7: stored dungeon floors ride along only while the code stays pasteable (12,000 characters).
+    let truncated = false;
+    const limit = typeof AD1_FULL_LIMIT === "number" ? AD1_FULL_LIMIT : 12000;
+    if (lastCode.length > limit && typeof slimSaveForCode === "function") {
+      const slim = slimSaveForCode(raw);
+      if (slim) { lastCode = await encodeSave(slim); truncated = true; }
+    }
+    copyCode.lastTruncated = truncated;
     const out = $("tr-code-out");
     out.value = lastCode;
     section("tr-copy", "");
@@ -9969,6 +10379,7 @@ if (typeof window !== "undefined" && window.__AD64) {
     }
     status(copied ? "Copied (" + lastCode.length.toLocaleString() + " characters). Text it or email it to yourself, then paste it into Ashen Depths on your other device."
       : "Select all of the code above and copy it (" + lastCode.length.toLocaleString() + " characters).", copied ? "ok" : "");
+    if (truncated) { const s = $("tr-status"); if (s) s.textContent += " " + TRUNC_NOTE; }
   }
   async function shareFile() {
     const raw = currentSaveText();
@@ -9991,7 +10402,8 @@ if (typeof window !== "undefined" && window.__AD64) {
     const pv = previewOf(r.doc);
     $("tr-preview").innerHTML = "<b>" + pv.name.replace(/[&<>]/g, "") + "</b> · Level " + pv.level + "<br>" + pv.place.replace(/[&<>]/g, "") + "<br><span style='color:#b8a8d8'>Saved " + pv.time + "</span>";
     const cur = readSave();
-    $("tr-confirm-note").textContent = cur ? "This replaces the hero on this device (" + previewOf(cur).name + ", level " + previewOf(cur).level + "). That hero is kept, so you can bring it back with Undo last import." : "This hero will be loaded on this device.";
+    const truncNote = (r.doc && r.doc.world && r.doc.world.activeRunsTruncated) ? " " + TRUNC_NOTE : "";
+    $("tr-confirm-note").textContent = (cur ? "This replaces the hero on this device (" + previewOf(cur).name + ", level " + previewOf(cur).level + "). That hero is kept, so you can bring it back with Undo last import." : "This hero will be loaded on this device.") + truncNote;
     section("tr-confirm", "");
     return Object.assign({ preview: pv }, r);
   }
@@ -10039,7 +10451,7 @@ if (typeof window !== "undefined" && window.__AD64) {
   const _togglePause = window.togglePause;
   window.togglePause = function () { const r = _togglePause.apply(this, arguments); ensureButtons(); return r; };
 
-  Object.assign(window, { saveCodeEncode: encodeSave, saveCodeDecode: decodeCode, saveCodeCheck: checkCode, openTransfer, closeTransfer, undoLastImport, transferUndoInfo: undoInfo, transferCopyCode: copyCode, transferLastCode: () => lastCode });
+  Object.assign(window, { saveCodeEncode: encodeSave, saveCodeDecode: decodeCode, saveCodeCheck: checkCode, openTransfer, closeTransfer, undoLastImport, transferUndoInfo: undoInfo, transferCopyCode: copyCode, transferLastCode: () => lastCode, transferLastTruncated: () => !!copyCode.lastTruncated });
   function boot() { ensureButtons(); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
   setTimeout(boot, 0);
