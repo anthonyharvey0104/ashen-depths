@@ -171,13 +171,14 @@ h2{font-size:26px;color:#ffd890;margin-bottom:6px;letter-spacing:2px}
   <div class="panel">
     <div class="title-top">
       <div class="logo">ASHEN DEPTHS</div>
-      <div class="sub">Dawnhollow, an ashen road, and five sealed dungeons.</div>
+      <div class="sub">Dawnhollow, a road of lanterns, and five sealed houses.</div>
     </div>
     <div class="title-menu">
       <div id="title-save" class="savechip"></div>
       <button class="btn" id="b-continue">Continue</button>
       <button class="btn" id="b-new">New Game</button>
       <button class="btn" id="b-gallery">Art Gallery</button>
+      <button class="btn" id="b-howto">How to Play</button>
       <button class="btn" id="b-exit" style="display:none">Exit</button>
       <div class="note" id="gallery-lock-note" hidden>Locked until a hero retires.</div>
       <div class="note" id="title-help"></div>
@@ -232,6 +233,7 @@ h2{font-size:26px;color:#ffd890;margin-bottom:6px;letter-spacing:2px}
   <div class="sub" id="pause-info"></div>
   <button class="btn" id="b-resume">Resume</button>
   <button class="btn" id="b-pinv">Inventory</button>
+  <button class="btn" id="b-phowto">How to Play</button>
   <button class="btn" id="b-pmute">Sound: On</button>
   <button class="btn" id="b-quit">Save &amp; Quit to Title</button>
   <div><button class="btn small" id="b-export">Export Save</button><button class="btn small" id="b-import">Import Save</button></div>
@@ -277,7 +279,7 @@ h2{font-size:26px;color:#ffd890;margin-bottom:6px;letter-spacing:2px}
  * broken downloads and copies hosted on other websites. */
 (function () {
   "use strict";
-  var I = {"v": 1, "version": "2.1.0", "code": "092219aa43022c3bfe31fd440c1ccd9e10731c3467c6695f2a4a3ae08f768609", "three": "c4dec6cb46318fdf17c20c08553bb98df2a41c8fb619375884a2edb5fcf7c3eb", "manifest": "5a9bd5d2b930bd1005d9713ef04691751b726f8b6dd99653fa2abcbca3364915"};
+  var I = {"v": 1, "version": "2.1.1", "code": "33fb78af81dab8d5cf80371fc9ec18c80c710ee666b9592ac20ce34e972a46a5", "three": "c4dec6cb46318fdf17c20c08553bb98df2a41c8fb619375884a2edb5fcf7c3eb", "manifest": "5a9bd5d2b930bd1005d9713ef04691751b726f8b6dd99653fa2abcbca3364915"};
   var OFFICIAL = "https://anthonyharvey0104.github.io/ashen-depths/";
   var RETRY_KEY = "ashenDepths64.guardRetry"; // sessionStorage only; never touches saves
   var RELOAD_KEY = "ashenDepths64.guardReload"; // one automatic page reload per session for a stale page
@@ -636,7 +638,7 @@ const SAVE_KEY = "ashenDepths64.save.v1";
 const SAVE_KEY_V2 = "ashenDepths64.save.v2";
 const SAVE_KEY_V3 = "ashenDepths64.save.v3";
 const SAVE_KEY_V1_BAK = "ashenDepths64.save.v1.bak";
-const GAME_VERSION = "2.1.0";
+const GAME_VERSION = "2.1.1";
 // WASD_STRAFE is flipped by 64/build.py: false for web/Android (A/D turn, Q/E strafe),
 // true for Windows (--layout windows: A/D strafe, Q/E turn, version 3.3).
 const WASD_STRAFE = false;
@@ -2236,7 +2238,7 @@ function enterTown(opts) {
   player.alive = true;
   snapCam(); markExplored();
   clearAnim();
-  if (opts.banner !== false) banner = { text: "DAWNHOLLOW", sub: opts.sub || "Nothing lives here now. The south gate leads to the road.", t: 0, color: "#e0d0b0", life: 2200 };
+  if (opts.banner !== false) banner = { text: "DAWNHOLLOW", sub: opts.sub || (typeof townBannerV211 === "function" ? townBannerV211("enter") : "Nothing lives here now. The south gate leads to the road."), t: 0, color: "#e0d0b0", life: 2200 };
   if (typeof onEnterTownV43 === "function") onEnterTownV43(opts);
 }
 
@@ -2320,7 +2322,7 @@ function startCave(cave, fromPortal) {
 
 function handlePortal(p) {
   if (p.kind === "town_gate") { SFX.stairs(); enterOverworld({ at: { x: 20, y: 25 }, facing: 1, rerollCaves: true, sub: "Dawnhollow falls behind you." }); fadeIn = 1; if (saveGame()) msg("Progress saved.", "#8a9a8a"); return true; }
-  if (p.kind === "ow_gate") { SFX.stairs(); enterTown({ at: { x: 19, y: MH - 4 }, facing: 3, sub: "You step back into empty Dawnhollow." }); fadeIn = 1; if (saveGame()) msg("Progress saved.", "#8a9a8a"); return true; }
+  if (p.kind === "ow_gate") { SFX.stairs(); enterTown({ at: { x: 19, y: MH - 4 }, facing: 3, sub: (typeof townBannerV211 === "function" ? townBannerV211("return") : "You step back into empty Dawnhollow.") }); fadeIn = 1; if (saveGame()) msg("Progress saved.", "#8a9a8a"); return true; }
   if (p.kind === "dungeon") { SFX.stairs(); startBossDungeon(p.id, p); return true; }
   if (p.kind === "cave") { SFX.stairs(); startCave(p.cave || (world.caves || []).find(c => c.id === p.id), p); return true; }
   if (p.kind === "exit" && p.sealed) { msg("A crimson seal bars the exit stair. Defeat the boss first.", "#ff9080"); SFX.locked(); return false; }
@@ -3975,7 +3977,8 @@ function riseAgain() {
   cancelDeadOverlayTimer();
   hideOverlays(); player.alive = true; player.hp = maxHp(); player.burn = 0; player.poison = 0; player.bleed = 0; player.skip = 0;
   msgs = []; mode = "play"; fadeIn = 1;
-  enterTown({ at: TOWN_START, facing: TOWN_FACE, sub: "You rise again in empty Dawnhollow, your gear intact." });
+  enterTown({ at: TOWN_START, facing: TOWN_FACE, sub: (typeof townBannerV211 === "function" ? townBannerV211("rise") : "You rise again in empty Dawnhollow, your gear intact.") });
+  if (typeof onRiseV211 === "function") onRiseV211(); // 2.1.1 M5: first-death reassurance
   saveGame();
 }
 function dispatch(a) {
@@ -4220,6 +4223,7 @@ function paintMinimapTiles(g, x, y, W, H, cell, ox, oy, radius, opts) {
       g.strokeRect(ox + pr.x * cell + cell * 0.1, oy + pr.y * cell + cell * 0.1, cell * 0.8, cell * 0.8);
     }
   }
+  if (typeof drawGoalPipV211 === "function") drawGoalPipV211(g, ox, oy, cell); // 2.1.1 R2: pre-revealed Morgana's Crypt pip
   if (!opts.skipTiles) {
     for (const c of chests) if (explored[c.y] && explored[c.y][c.x]) { g.fillStyle = c.locked ? "#c77dff" : "#e0a040"; g.fillRect(ox + c.x * cell + cell * 0.2, oy + c.y * cell + cell * 0.25, cell * 0.6, cell * 0.5); }
     for (const f of floorItems) if (explored[f.y] && explored[f.y][f.x]) { g.fillStyle = f.item ? RARITY[f.item.rarity].color : "#ffd850"; g.beginPath(); g.arc(ox + (f.x + 0.5) * cell, oy + (f.y + 0.5) * cell, Math.max(1.5, cell * 0.22), 0, 7); g.fill(); }
@@ -4414,6 +4418,8 @@ function drawHUD(dt) {
     }
   }
   let topBottom = Math.max(T + S + 8, y + lh / 2 + 4);
+  // 2.1.1 onboarding strip (Goal / Tip): right of the minimap, under the HP/XP block
+  if (typeof drawOnboardStripV211 === "function") topBottom = drawOnboardStripV211(g, W, H, fs, sx, sxe, y + lh / 2 + 4, topBottom);
   // boss bar
   if (currentBoss && currentBoss.alive && currentBoss.seen) {
     const bw = Math.min(W - L - (W - R) - 10, 440), bx = (W - bw) / 2, by = topBottom + 4;
@@ -4509,9 +4515,10 @@ function startNew(opts) {
   wipeSave(); resetWorld(); player = newPlayer();
   if (typeof applyHeroIdentity === "function") applyHeroIdentity(player, opts);
   msgs = []; hideOverlays(); mode = "play"; resize();
-  enterTown({ sub: "Nothing lives here now. The south gate leads to the road." }); fadeIn = 1;
+  enterTown({ sub: (typeof townBannerV211 === "function" ? townBannerV211("enter") : "Nothing lives here now. The south gate leads to the road.") }); fadeIn = 1;
   banner = { text: "ASHEN DEPTHS", sub: "Dawnhollow. A road waits beyond the south gate.", t: 0, color: "#ffc070", life: 2400 };
   msg(SHOW_TOUCH ? "Use ▲\uFE0E to advance, ↺ ↻ to turn. The south gate leads to the road. Tap the map to enlarge it." : KL("KeyW") + " or ↑ to advance, " + (WASD_STRAFE ? KL("KeyQ") + "/" + KL("KeyE") : KL("KeyA") + "/" + KL("KeyD")) + " to turn. The south gate leads out. " + KL("KeyN") + " opens the map.", "#c8c0e0");
+  if (typeof onStartNewV211 === "function") onStartNewV211(opts); // 2.1.1: onboarding flags, first-spawn facing, New Game intro
   saveGame();
 }
 function continueGame() {
@@ -4544,7 +4551,7 @@ function continueGame() {
   } else if (worldZone === "overworld") {
     enterOverworld({ at: at, facing: facing, rerollCaves: false, banner: true, sub: "Welcome back to the road." });
   } else {
-    enterTown({ at: at, facing: facing, sub: "Welcome back to empty Dawnhollow." });
+    enterTown({ at: at, facing: facing, sub: (typeof townBannerV211 === "function" ? townBannerV211("continue") : "Welcome back to empty Dawnhollow.") });
   }
 }
 function togglePause() {
@@ -4985,7 +4992,7 @@ function bindInput() {
   document.addEventListener("pointerdown", e => { if (e.pointerType === "touch" && !SHOW_TOUCH) setTouch(true); }, { capture: true, passive: true });
   // Scrollable panels are exempt from the document-wide touchmove block (2.0.1 #5: shop, sell list, talk,
   // transfer, retire confirm, journal, lore). The block itself stays so the game view never drags or rubber-bands.
-  const SCROLL_OK = "#bag, #inv .panel, #ov-gallery, #gallery-scroll, #gallery-viewer, #ov-shop, #shop-sell-list, #shop-choices, #shop-body, #ov-talk, #ov-transfer, #ov-retire-confirm, #jr-list, #jr-read, #lore-body, #gallery-save-fallback";
+  const SCROLL_OK = "#bag, #inv .panel, #ov-gallery, #gallery-scroll, #gallery-viewer, #ov-shop, #shop-sell-list, #shop-choices, #shop-body, #ov-talk, #ov-transfer, #ov-retire-confirm, #jr-list, #jr-read, #lore-body, #gallery-save-fallback, #ov-howto, #ov-intro";
   const prevent = e => { if (!e.target.closest || !e.target.closest(SCROLL_OK)) e.preventDefault(); };
   document.addEventListener("touchmove", prevent, { passive: false });
   ["gesturestart", "gesturechange", "gestureend", "dblclick"].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
@@ -8057,7 +8064,7 @@ function confirmHeroCreate() {
     if (typeof saveGame === "function") saveGame();
     return;
   }
-  if (typeof startNew === "function") startNew({ name: name, portraitId: portraitId });
+  if (typeof startNew === "function") startNew({ name: name, portraitId: portraitId, fromHeroCreate: true });
   else if (fromTitle) { /* startNew missing */ }
 }
 function cancelHeroCreate() {
@@ -8334,7 +8341,7 @@ if (typeof window !== "undefined" && window.__AD64) {
     vesper: { title: "The Last Dance of the Manor", body: "Lord Vesper kept a house of music under the manor, a crimson-caped host who would not let a gathering end. When the ash fell, he lit more candles and called for another dance, as if courtesy could hold the roof up. Guests grew fewer. The music did not. He is still a courtly man, still sure a full hall is a kind of safety, and he can be overthrown without becoming something else. The Crimson Fang drinks what it spills. In a hero's keeping it is a fair trade of strength. In his, it was a reason never to say goodnight." },
     hollow: { title: "A Vow Laid Down", body: "Sir Hollow was captain of the mound guard, oath-bound to hold the barrow until his lord rode home. The company left. The marsh rose. He did not. Armor still stands where a man once stood, visor down, greatsword up, a watch kept past all reason. He is still one warden, one form, one fight. The Oathbreaker ends a vow long past its time. When he falls, the watch can end, and a tired knight may rest." },
     isolde: { title: "The Thaw", body: "Queen Isolde ruled a vault of stores and deep cold, sure that ice would keep fire out and her people safe. The shield became a kingdom. Warmth was treated as a trespass. Those who knocked were left in the wind. She is still a queen, still composed, still wrong, and she can be overthrown without being unmade. Winter's Edge is a precise frost, not an endless one. When she falls, doors can open, and seed kept for hard winters can be shared again." },
-    ashkar: { title: "The Keeper of the Fire", body: "Ashkar was the keeper of the sacred fire. He tried to kindle a flame that would never die, so no hearth would go dark and no farewell would be final. The working escaped him. Pale ash climbed the stair and emptied the town he had meant to save. He stayed in the pit, feeding the same fire, too proud and too sorry to let it go out. He is still a man, one form, one defeat. The Cinderblade is that fire given a rightful edge \u2014 meant to be carried on the road, not hoarded in the dark." },
+    ashkar: { title: "The Keeper of the Fire", body: "Ashkar was the keeper of the pit fire, which once lit Dawnhollow's lanterns. He tried to make a fire that would light every window forever, so no hearth would go dark and no farewell would be final. The working escaped him. Pale ash climbed the stair and emptied the town he had meant to save. He stayed in the pit, tending the same fire, too proud and too sorry to let it go out. He is still a man, one form, one defeat. The Cinderblade is that fire given a rightful edge \u2014 meant to be carried on the road, not hoarded in the dark." },
     boss6: { title: "The Kept Morning", body: "Above the grey, a high spire stood on the south road, hidden only by the ash. Its warden was Lioren. Each dawn he opened the high shutters. He let the light go where it was needed. When the ash began to fall, he shut the last true daylight inside, believing morning could be stored like grain and spent only when the sky was safe. Years passed. Travelers were turned away. No one carried a little light home to Dawnhollow. He is still sure the town is too fragile to be trusted with morning. He is wrong, and he can be beaten as he is. Firstlight is a kept morning, meant to be shared on the road home." }
   };
 
@@ -8360,8 +8367,8 @@ if (typeof window !== "undefined" && window.__AD64) {
     { id:"LS-19", title:"Vault Stores", zone:"dungeon", dung:"isolde", floor:1, body:"Grain, two hundred sacks. Seed, sealed in cold. Enough for three hard winters, if shared." },
     { id:"LS-20", title:"By the Queen's Word", zone:"dungeon", dung:"isolde", floor:4, body:"Let the doors be sealed in ice, so no fire may enter. Let no one enter." },
     { id:"LS-21", title:"Left at the Ice Door", zone:"dungeon", dung:"isolde", floor:6, body:"We knocked till our hands went numb. We'll try the hills. Keep the seed and open someday." },
-    { id:"LS-22", title:"The Keeper's Hope", zone:"dungeon", dung:"ashkar", floor:2, body:"A fire that never dies. No window dark, no farewell final. No one need ever be cold again." },
-    { id:"LS-23", title:"The Keeper's Fear", zone:"dungeon", dung:"ashkar", floor:6, body:"The flame has risen past the braziers. It comes down as ash. I will stay and put it right." },
+    { id:"LS-22", title:"The Keeper's Hope", zone:"dungeon", dung:"ashkar", floor:2, body:"Light for every window. No window dark, no farewell final. No one need ever be cold again." },
+    { id:"LS-23", title:"The Keeper's Fear", zone:"dungeon", dung:"ashkar", floor:6, body:"The fire has risen past the braziers. It comes down as ash. I will stay and put it right." },
     { id:"LS-24", title:"Brazier Ring", zone:"dungeon", dung:"ashkar", floor:9, body:"Tend the fire. Share the light. Let it rest when the night is done." },
     { id:"LS-25", title:"Goblin Tally", zone:"cave", champ:"goblin", body:"Lanterns took: 12. Pots took: 7. Rubble crown: the slime found it first. Not fair." },
     { id:"LS-26", title:"Cult Mark", zone:"cave", champ:"acolyte", body:"The ash is forever. The town is gone. Someone scratched under it: Not yet." },
@@ -10265,6 +10272,8 @@ if (typeof window !== "undefined" && window.__AD64) {
       "ov-transfer": () => vis("b-tr-back") || vis("b-tr-close"),
       "ov-lore": () => vis("b-lore-close"),
       "ov-map": () => vis("btn-map-close"),
+      "ov-intro": () => vis("b-intro-skip"),
+      "ov-howto": () => vis("b-howto-close"),
       "ov-title": () => null,
       "ov-dead": () => null
     }[ov.id];
@@ -10388,6 +10397,7 @@ if (typeof window !== "undefined" && window.__AD64) {
       if (edge("B", s.B, now)) backOn(ov);
       if (edge("START", s.START, now)) {
         if (ov.id === "ov-pause") togglePause();
+        else if (ov.id === "ov-intro" || ov.id === "ov-howto") backOn(ov); // 2.1.1: START skips the intro / closes How to Play
         else if (ov.id === "ov-title") press(focusEl);
       }
       ["X", "Y", "LB", "RB", "RT", "SELECT"].forEach(k => edge(k, s[k], now));
@@ -11414,6 +11424,592 @@ if (typeof window !== "undefined" && window.__AD64) {
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ensureCss);
   else ensureCss();
+})();
+
+/* ============================================================================
+   Ashen Depths 2.1.1: Intro & Onboarding + originality tweaks
+   Spec: design/intro-and-onboarding-spec-v1.md (approved by Anthony, Dec 11 2026, 11:47 AM ET).
+   Words: story/originality-audit-and-intro-draft.md (Story Bot). Every player-facing line added in
+   2.1.1 lives in OB_TEXT below so a wording swap is a one-line edit.
+   Saves stay v3: every flag lives in the existing world.dialogueSeen map ("ob.*" keys); the Tips
+   On/Off preference lives in the existing device FX store (FX_KEY, { hints: false }).
+   Loaded last (after v50.js).
+   ========================================================================== */
+
+const OB_TEXT = {
+  // Title subtitle A1 is also written into template.html (static) so it shows before scripts run.
+  titleSub: "Dawnhollow, a road of lanterns, and five sealed houses.",
+  // 4-card New Game intro (APPROVED, Anthony Dec 11). Each line <= 90 characters.
+  intro: [
+    { title: "DAWNHOLLOW", lines: [
+      "Dawnhollow once kept lanterns lit along the south road.",
+      "Then grey ash rained from the pit, and the families left for the hills.",
+      "They left their keys under the step, sure they would come home."] },
+    { title: "THE FIVE SEALED HOUSES", lines: [
+      "Five great houses stand along the Ashen Road, each sealed shut.",
+      "Morgana's Crypt is the first. Beyond it wait four more.",
+      "Break the seals, and the road home opens for everyone."] },
+    { title: "THE TORCHBEARER", lines: [
+      "You are a Torchbearer, come to light the way back.",
+      "If you fall, you wake in Dawnhollow with all your gear.",
+      "Nothing you carry is lost. Get up, and try the road again."] },
+    { title: "A TOWN WORTH COMING HOME TO", lines: [
+      "Heroes who have earned rest may hang up their gear by the fountain.",
+      "Each one becomes a smith, baker, or merchant, and the town wakes.",
+      "Talk to Elda by the fountain. Then head south, out the gate, to the road."] }
+  ],
+  introNext: "Next", introBegin: "Begin", introSkip: "Skip",
+  // Hints (Story Bot Part 3). {tokens} are filled per platform.
+  T1: "Elda of the Fountain: Welcome, traveller! The fountain is ahead. South gate is behind you.",
+  T2: "Goal: Enter Morgana's Crypt. Out the south gate, then northwest along the road.",
+  R1: "Goal: Morgana's Crypt, {dir}, about {n} steps. Go around the town ruin. {map}: map.",
+  M1: "Nothing moves until you do, and turning is free. Move: {move}. Turn: {turn}. Strafe: {strafe}.",
+  M2: "Walk into a foe or press {atk} to strike. {wait} lets it come. Each action is one turn.",
+  M3: "Hurt? {potion} drinks a Healing Potion (one turn). {bag} opens your bag to equip finds.",
+  M4a: "Stairs down: step on to descend. Floors stay as left. Up on floor 1 leads to the road.",
+  M4b: "Return Scroll: use it from your bag to leave the dungeon at once, back to the road.",
+  M5: "You fell, and kept it all: gear, gold, XP, and level. Dawnhollow always takes you home.",
+  tipPrefix: "", // spec calls the temporary line a "Tip"; it is shown in amber without a text prefix so Story Bot's <=90-char lines stay exact
+  // How to Play card (Story Bot Part 3)
+  howTitle: "How to Play",
+  howControls: "Controls",
+  howRules: [
+    "The game is turn-based. Nothing moves until you act, and turning is free.",
+    "If you fall, you keep your gear, gold, XP, and level, and wake in Dawnhollow.",
+    "Every boss has one form: no second phase and no rage. Learn the pattern.",
+    "Maps and loot are rolled fresh each run, so every trip below is different.",
+    "Heroes who earn rest may retire in Dawnhollow as its smiths, bakers, and neighbors."
+  ],
+  howClose: "Close", tipsOn: "Tips: On", tipsOff: "Tips: Off", howReplay: "Replay Story Intro",
+  // Stage-aware town banners (A3-A10). Stage 0 return/continue keep the 2.1.0 lines (no new wording was drafted for them).
+  townEnter: { 0: "Ash lies on the square. Elda keeps the fountain, and the gate stands open.",
+               1: "A chimney breathes and one window shines. Dawnhollow is waking.",
+               3: "Doors stand open and trade returns. Dawnhollow is coming back to life.",
+               6: "Lights fill Dawnhollow. The market, garden, and stage call everyone home." },
+  townReturn: { 0: "You step back into empty Dawnhollow.", 1: "You step back into Dawnhollow. Home is getting warmer." },
+  townContinue: { 0: "Welcome back to empty Dawnhollow.", 1: "Welcome back to Dawnhollow. The hearths are still lit." },
+  townRise: { 0: "You rise again in Dawnhollow, your gear intact. The road can wait.", 1: "You rise again in Dawnhollow, your gear intact. Friends are close by." }
+};
+const OB_HINT_IDS = ["T1", "T2", "T3", "R1", "R2", "M1", "M2", "M3", "M4a", "M4b", "M5"];
+const OB_CRYPT = { id: "morgana", x: 8, y: 9 };
+const OB_ELDA_COLOR = "#c8d0e8";
+
+/* ---- stage-aware town banner lines (called from game.js) ---- */
+function townStageV211() { return Math.max(0, (world && world.rebuildStage) | 0); }
+function pickStageLine(table, stage) {
+  let best = table[0];
+  for (const k of Object.keys(table).map(Number).sort((a, b) => a - b)) if (stage >= k) best = table[k];
+  return best;
+}
+function townBannerV211(kind) {
+  const s = townStageV211();
+  if (kind === "return") return pickStageLine(OB_TEXT.townReturn, s);
+  if (kind === "continue") return pickStageLine(OB_TEXT.townContinue, s);
+  if (kind === "rise") return pickStageLine(OB_TEXT.townRise, s);
+  return pickStageLine(OB_TEXT.townEnter, s);
+}
+
+/* ---- flags in world.dialogueSeen (v3 save, no new fields) ---- */
+function obSeen() { return (world && world.dialogueSeen) || null; }
+function obDone(id) { const s = obSeen(); return !!(s && s["ob." + id] === true); }
+function obMark(id) { const s = obSeen(); if (s) s["ob." + id] = true; }
+function obShownCount(id) { const s = obSeen(); const v = s && s["ob." + id]; return typeof v === "number" ? v : 0; }
+function obBumpShown(id) { const s = obSeen(); if (s && s["ob." + id] !== true) s["ob." + id] = obShownCount(id) + 1; }
+function tipsEnabled() { return typeof fxEnabled === "function" ? fxEnabled("hints") : true; }
+function setTipsEnabled(on) {
+  if (typeof setFx === "function") setFx("hints", !!on);
+  if (!on) { OB.active = null; }
+  refreshTipsButtons();
+}
+function refreshTipsButtons() {
+  const label = tipsEnabled() ? OB_TEXT.tipsOn : OB_TEXT.tipsOff;
+  ["fx-tips", "b-howto-tips"].forEach(id => { const b = $(id); if (b) b.textContent = label; });
+}
+
+// 6.2: pre-2.1.1 saves (no "ob.v") get a one-time derivation on load.
+function isVeteranSave() {
+  const p = player || {}, w = world || {};
+  const ds = w.dialogueSeen || {};
+  const priorDialogue = Object.keys(ds).some(k => k.indexOf("ob.") !== 0);
+  return (p.kills | 0) > 0 || (p.deaths | 0) > 0 || (p.level | 0) > 1 || (p.bestFloor | 0) > 1 ||
+    ((w.bossesBeaten || []).length > 0) || ((w.retired || []).length > 0) || priorDialogue;
+}
+function deriveOnboardingForLoadedSave() {
+  const s = obSeen(); if (!s) return null;
+  if (s["ob.v"]) { s["ob.intro"] = true; return "current"; }
+  const vet = isVeteranSave();
+  s["ob.intro"] = true; // loaded saves never play the intro
+  if (vet) OB_HINT_IDS.forEach(id => { s["ob." + id] = true; });
+  s["ob.v"] = 1;
+  return vet ? "veteran" : "fresh";
+}
+
+/* ---- per-platform control tokens (spec 4.1) ---- */
+function obPlatform() {
+  if (typeof window.padActive === "function" && window.padActive()) return "pad";
+  if (typeof SHOW_TOUCH !== "undefined" && SHOW_TOUCH) return "touch";
+  return WASD_STRAFE ? "windows" : "keyboard";
+}
+const PAD_T0 = "\uE000", PAD_T1 = "\uE001";
+function padTok(b, plain) { return plain ? (typeof window.padGlyphText === "function" ? window.padGlyphText(b) : "[" + b + "]") : PAD_T0 + b + PAD_T1; }
+function obTokens(platform, plain) {
+  platform = platform || obPlatform();
+  const k = c => KL(c);
+  if (platform === "pad") {
+    const t = b => padTok(b, plain);
+    return { move: t("DPAD") + " \u2191\u2193", turn: t("DPAD") + " \u2190\u2192", strafe: t("LB") + "/" + t("RB"), atk: t("A"), wait: t("LT"), potion: t("RT"), bag: t("Y"), talk: t("X"), map: t("SELECT"), pause: t("START") };
+  }
+  if (platform === "touch") {
+    return { move: "▲\uFE0E/▼\uFE0E", turn: "↺/↻", strafe: "◀\uFE0E/▶\uFE0E", atk: "ATTACK", wait: "WAIT", potion: "POTION", bag: "BAG", talk: "TALK", map: "Tap minimap", pause: "PAUSE" };
+  }
+  const win = platform === "windows";
+  return {
+    move: k("KeyW") + "/" + k("KeyS"),
+    turn: win ? k("KeyQ") + "/" + k("KeyE") : k("KeyA") + "/" + k("KeyD"),
+    strafe: win ? k("KeyA") + "/" + k("KeyD") : k("KeyQ") + "/" + k("KeyE"),
+    atk: "Space", wait: k("KeyR"), potion: k("KeyF"), bag: k("KeyI"), talk: k("KeyT"), map: k("KeyN"), pause: k("KeyP")
+  };
+}
+function obFill(template, platform, plain, extra) {
+  const tk = Object.assign({}, obTokens(platform, plain), extra || {});
+  return String(template).replace(/\{(\w+)\}/g, (m, n) => (n in tk ? String(tk[n]) : m));
+}
+function obPlainText(id, platform, extra) { return obFill(OB_TEXT[id], platform, true, extra); }
+
+/* ---- Crypt bearing + walking distance (R1) ---- */
+function cryptPortal() {
+  if (typeof portals === "undefined" || !portals) return null;
+  return portals.find(p => p.kind === "dungeon" && p.id === OB_CRYPT.id) || null;
+}
+function bearingWord(dx, dy) {
+  if (!dx && !dy) return "here";
+  const names = ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"];
+  let a = Math.atan2(dy, dx); if (a < 0) a += Math.PI * 2;
+  return names[Math.round(a / (Math.PI / 4)) % 8];
+}
+const _routeCache = { key: "", n: 0 };
+function cryptRoute() {
+  const cp = cryptPortal(); const tx = cp ? cp.x : OB_CRYPT.x, ty = cp ? cp.y : OB_CRYPT.y;
+  const key = (player ? player.x + "," + player.y : "") + ">" + tx + "," + ty + ":" + (typeof worldZone !== "undefined" ? worldZone : "");
+  if (_routeCache.key === key) return _routeCache;
+  let n = -1;
+  try {
+    const sx = player.x, sy = player.y;
+    const seen = new Uint8Array(MW * MH); const q = [[sx, sy, 0]]; seen[sy * MW + sx] = 1;
+    for (let qi = 0; qi < q.length; qi++) {
+      const [x, y, d] = q[qi];
+      if (x === tx && y === ty) { n = d; break; }
+      for (const D of DIR) {
+        const nx = x + D.x, ny = y + D.y;
+        if (!inB(nx, ny) || seen[ny * MW + nx]) continue;
+        const target = nx === tx && ny === ty;
+        if (!target && (!canStand(nx, ny) || portalAt(nx, ny))) continue;
+        seen[ny * MW + nx] = 1; q.push([nx, ny, d + 1]);
+      }
+    }
+  } catch (e) { n = -1; }
+  if (n < 0) n = dist(player.x, player.y, tx, ty); // fallback: straight-line steps
+  _routeCache.key = key; _routeCache.n = n; _routeCache.dir = bearingWord(tx - player.x, ty - player.y); _routeCache.x = tx; _routeCache.y = ty;
+  return _routeCache;
+}
+
+/* ---- hint engine (spec 4.1) ---- */
+const OB = {
+  active: null,      // { id, turns, steps, shownAt }
+  pending: [],       // event-style tips waiting for a free strip: M1, M4b, M5
+  last: null,        // last frame snapshot for diffing
+  zoneKey: "",
+  stripRect: null,
+  drawn: null        // { kind, id, text } of the last frame (tests)
+};
+const OB_URGENT = { M5: 3, M2: 2, M3: 2 };
+function obZoneKey() { return (typeof worldZone !== "undefined" ? worldZone : "") + ":" + (worldZone === "dungeon" && dungeonRun ? dungeonRun.id : ""); }
+function obQueue(id) { if (obDone(id) || OB.pending.indexOf(id) >= 0 || (OB.active && OB.active.id === id)) return; OB.pending.push(id); }
+function obActivate(id) {
+  if (obDone(id)) return false;
+  if (obShownCount(id) >= 2) { obMark(id); return false; } // shown twice already (quit mid-hint): retire
+  if (OB.active && OB.active.id !== id) {
+    if ((OB_URGENT[id] || 0) <= (OB_URGENT[OB.active.id] || 0)) return false;
+    if (["M1", "M4b", "M5"].indexOf(OB.active.id) >= 0) OB.pending.unshift(OB.active.id); // pre-empted event tip comes back
+  }
+  if (OB.active && OB.active.id === id) return true;
+  obBumpShown(id);
+  OB.active = { id, turns: 0, steps: 0, t0: Date.now(), ds: obSeen() };
+  if (id === "M5") msg(obFill(OB_TEXT.M5, obPlatform(), true), "#e8dcb8");
+  return true;
+}
+function obComplete(id) {
+  if (id) obMark(id);
+  if (OB.active && OB.active.id === id) OB.active = null;
+  const i = OB.pending.indexOf(id); if (i >= 0) OB.pending.splice(i, 1);
+}
+function obClearIfActive(id) { if (OB.active && OB.active.id === id) obComplete(id); }
+
+function nearFoeInSight() {
+  if (typeof worldZone === "undefined" || worldZone === "town" || !player) return null;
+  for (const m of (monsters || [])) if (m && m.alive && dist(m.x, m.y, player.x, player.y) <= 4 && los(player.x, player.y, m.x, m.y)) return m;
+  return null;
+}
+function downStairsInView() {
+  if (worldZone !== "dungeon" || typeof stairs === "undefined" || !stairs || stairsLocked) return false;
+  const d = DIR[player.facing];
+  if (player.x + d.x === stairs.x && player.y + d.y === stairs.y) return true;
+  const seen = explored && explored[stairs.y] && explored[stairs.y][stairs.x];
+  return !!(seen && dist(player.x, player.y, stairs.x, stairs.y) <= 5 && los(player.x, player.y, stairs.x, stairs.y));
+}
+function returnScrollCount() { try { return countOf("scroll", "return"); } catch (e) { return 0; } }
+
+function onZoneChangeV211() {
+  const key = obZoneKey();
+  if (key === OB.zoneKey) return;
+  const prevZone = OB.zoneKey.split(":")[0];
+  OB.zoneKey = key;
+  // "retired for good ... when you leave the zone"
+  if (OB.active && OB.active.ds !== obSeen()) OB.active = null; // a different hero / world (New Game, load): drop, never write into the new map
+  if (OB.active && prevZone) { const id = OB.active.id; if (id !== "M5" || worldZone !== "town") obComplete(id); }
+  OB.pending = OB.pending.filter(id => id === "M5" || id === "M4b");
+  OB.last = null;
+  if (!obSeen()) return;
+  if (worldZone === "overworld" && !obDone("R2")) {
+    const cp = cryptPortal(); const x = cp ? cp.x : OB_CRYPT.x, y = cp ? cp.y : OB_CRYPT.y;
+    if (explored && explored[y]) explored[y][x] = true; // R2: the Crypt pip is pre-revealed on the first road visit
+    obMark("R2");
+  }
+  if (worldZone === "dungeon" && dungeonRun) {
+    if (dungeonRun.id === OB_CRYPT.id && dungeonRun.kind !== "cave") { obMark("T2"); obMark("R1"); }
+    if (floorNum === 1 && !obDone("M1")) obQueue("M1");
+  }
+}
+function obActiveVisible() { return !!(OB.active && OB.drawn && OB.drawn.kind === "tip" && OB.drawn.id === OB.active.id); }
+function onPlayerTurnV211() { if (obActiveVisible()) OB.active.turns++; }
+function onRiseV211() { if (!obDone("M5")) { obQueue("M5"); OB.last = null; } }
+function onDamageV211(att, def) {
+  if (!OB.active || OB.active.id !== "M2") return;
+  if ((att && att.isPlayer) || (def && def.isPlayer)) obComplete("M2");
+}
+
+// Runs once per HUD frame: diff the game state, fire and clear hints.
+function onboardTickV211() {
+  if (!player || !obSeen()) return;
+  if (obZoneKey() !== OB.zoneKey) onZoneChangeV211();
+  const snap = { x: player.x, y: player.y, floor: floorNum, zone: worldZone, scrolls: returnScrollCount(), inv: mode === "inv" };
+  const last = OB.last; OB.last = snap;
+  if (!last) return;
+  const stepped = (snap.x !== last.x || snap.y !== last.y) && snap.zone === last.zone && snap.floor === last.floor;
+  // clears
+  if (OB.active) {
+    const a = OB.active;
+    if (stepped && obActiveVisible()) a.steps++;
+    if (a.id === "M1" && a.steps >= 3) obComplete("M1");
+    else if (a.id === "M5" && a.steps >= 1) obComplete("M5");
+    else if ((a.id === "M3" || a.id === "M4b") && snap.inv) obComplete(a.id);
+    else if (a.id === "M4a" && snap.floor !== last.floor) obComplete("M4a");
+    else if (a.id === "M2" && a.turns >= 3 && !nearFoeInSight()) obComplete("M2");
+    if (OB.active && OB.active.turns >= 40) obComplete(OB.active.id);
+  }
+  if (snap.inv) { if (OB.pending.indexOf("M4b") >= 0) obComplete("M4b"); }
+  if (snap.floor !== last.floor && OB.pending.indexOf("M4a") >= 0) obComplete("M4a");
+  // triggers
+  if (snap.scrolls > last.scrolls && !obDone("M4b")) obQueue("M4b");
+  if (mode !== "play" || !tipsEnabled()) return;
+  if (!obDone("M2") && nearFoeInSight()) obActivate("M2");
+  if (!obDone("M3") && worldZone !== "town" && player.hp < maxHp() * 0.5 && countOf("potion", "heal") > 0) obActivate("M3");
+  if (!obDone("M4a") && downStairsInView()) { if (!OB.active) obActivate("M4a"); }
+  if (!OB.active && OB.pending.length) obActivate(OB.pending.shift());
+}
+
+function goalTextV211(platform, plain) {
+  if (obDone("T2") && obDone("R1")) return null;
+  if (worldZone === "town" && !obDone("T2")) return obFill(OB_TEXT.T2, platform, plain);
+  if (worldZone === "overworld" && !obDone("R1")) { const r = cryptRoute(); return obFill(OB_TEXT.R1, platform, plain, { dir: r.dir, n: r.n }); }
+  return null;
+}
+function anyOverlayShown() { return !!document.querySelector(".ov.show"); }
+function stripLineV211(plain) {
+  if (!player || !tipsEnabled() || !obSeen()) return null;
+  if (mode !== "play" || (typeof mapOpen !== "undefined" && mapOpen) || banner || anyOverlayShown()) return null;
+  const platform = obPlatform();
+  if (OB.active) return { kind: "tip", id: OB.active.id, text: OB_TEXT.tipPrefix + obFill(OB_TEXT[OB.active.id], platform, plain) };
+  const goal = goalTextV211(platform, plain);
+  if (goal) return { kind: "goal", id: worldZone === "town" ? "T2" : "R1", text: goal };
+  return null;
+}
+
+/* ---- the strip: top-centre, right of the minimap, under the HP/XP block (called from drawHUD) ---- */
+function drawOnboardStripV211(g, W, H, fs, x0, x1, yTop, topBottom) {
+  try { onboardTickV211(); } catch (e) { if (typeof _errors !== "undefined") _errors.push("onboard: " + (e && e.message || e)); }
+  const line = stripLineV211(false);
+  OB.drawn = line ? { kind: line.kind, id: line.id, text: stripLineV211(true).text } : null;
+  const xb = $("ob-x");
+  if (!line) { OB.stripRect = null; if (xb && !xb.hidden) xb.hidden = true; return topBottom; }
+  const pad = obPlatform() === "pad";
+  const xw = pad ? 0 : 26;
+  const avail = Math.max(120, x1 - x0);
+  g.font = `bold ${fs - 1}px "Trebuchet MS","Segoe UI",Verdana,sans-serif`;
+  const tw = g.measureText(line.text).width;
+  const w = Math.min(avail, tw + 20 + xw);
+  const lines = wrapLines(g, line.text, w - 16 - xw);
+  const lh = fs + 3, h = lines.length * lh + 8;
+  const x = x0, y = yTop;
+  panel(g, x, y, w, h, 0.7);
+  const col = line.kind === "tip" ? "#ffe08a" : "#e8dcb8";
+  lines.forEach((ln, i) => {
+    const ly = y + 4 + lh * (i + 0.5);
+    if (!(typeof padTxt === "function" && padTxt(g, ln, x + 8, ly, col, fs - 1, "left"))) txt(g, ln, x + 8, ly, col, "left", fs - 1);
+  });
+  OB.stripRect = { x, y, w, h, lines: lines.length };
+  if (xb) {
+    if (pad) { if (!xb.hidden) xb.hidden = true; }
+    else {
+      if (xb.hidden) xb.hidden = false;
+      const bx = Math.round(x + w - xw - 1), by = Math.round(y + 1), bh = Math.round(Math.min(h - 2, 30));
+      if (xb._k !== bx + ":" + by + ":" + bh) { xb._k = bx + ":" + by + ":" + bh; xb.style.left = bx + "px"; xb.style.top = by + "px"; xb.style.height = bh + "px"; }
+    }
+  }
+  return Math.max(topBottom, y + h + 6);
+}
+
+/* ---- R2 goal pip on the minimap and the big map (called from paintMinimapTiles) ---- */
+function drawGoalPipV211(g, ox, oy, cell) {
+  if (worldZone !== "overworld" || !obSeen() || obDone("R1")) return;
+  const cp = cryptPortal(); const x = cp ? cp.x : OB_CRYPT.x, y = cp ? cp.y : OB_CRYPT.y;
+  const cx = ox + (x + 0.5) * cell, cy = oy + (y + 0.5) * cell;
+  const pulse = 0.65 + 0.35 * Math.sin((typeof time !== "undefined" ? time : 0) * 4);
+  g.save();
+  g.fillStyle = "#d0a0ff"; g.fillRect(ox + x * cell + cell * 0.15, oy + y * cell + cell * 0.15, cell * 0.7, cell * 0.7);
+  g.strokeStyle = `rgba(255,224,128,${pulse})`; g.lineWidth = Math.max(1.5, cell * 0.18);
+  g.beginPath(); g.arc(cx, cy, Math.max(4, cell * 0.95), 0, Math.PI * 2); g.stroke();
+  g.restore();
+  OB.pipDrawn = { x, y, t: Date.now() };
+}
+
+/* ---- facing-hint "(T)" fix (T3): the talk key per platform ---- */
+(function () {
+  const _facing = window.facingHint;
+  window.facingHint = function () {
+    const h = _facing.apply(this, arguments);
+    if (!h || h.indexOf("(T)") < 0) return h;
+    const p = obPlatform();
+    if (p === "pad") return h; // v48 already swaps (T) for the X button icon
+    return h.replace(/\(T\)/g, "(" + obTokens(p, true).talk + ")");
+  };
+  const _showTalk = window.showTalk;
+  window.showTalk = function () { obMark("T3"); return _showTalk.apply(this, arguments); };
+  const _after = window.afterPlayerTurn;
+  window.afterPlayerTurn = function () { onPlayerTurnV211(); return _after.apply(this, arguments); };
+  const _deal = window.dealDamage;
+  window.dealDamage = function (att, def) { const r = _deal.apply(this, arguments); try { onDamageV211(att, def); } catch (e) { } return r; };
+  const _drink = window.drinkPotion;
+  window.drinkPotion = function () { const r = _drink.apply(this, arguments); if (r) { obClearIfActive("M3"); } return r; };
+  ["enterTown", "enterOverworld", "enterDungeon"].forEach(fn => {
+    const prev = window[fn];
+    window[fn] = function () { const r = prev.apply(this, arguments); try { onZoneChangeV211(); } catch (e) { } return r; };
+  });
+  const _apply = window.applySave;
+  window.applySave = function (d) {
+    const r = _apply.apply(this, arguments);
+    try { OB.active = null; OB.pending = []; OB.last = null; OB.zoneKey = ""; OB.lastDerive = deriveOnboardingForLoadedSave(); } catch (e) { }
+    return r;
+  };
+  const _refreshFx = window.refreshFxButtons;
+  window.refreshFxButtons = function () { const r = _refreshFx.apply(this, arguments); refreshTipsButtons(); return r; };
+})();
+
+/* ---- New Game: flags, first-spawn facing, intro (called from startNew in game.js) ---- */
+function onStartNewV211(opts) {
+  OB.active = null; OB.pending = []; OB.last = null; OB.zoneKey = obZoneKey();
+  const s = obSeen(); if (!s) return;
+  s["ob.v"] = 1;
+  if (!(opts && opts.fromHeroCreate)) return;
+  // Brand-new game from hero creation: face the fountain (north) with Elda of the Fountain in view.
+  player.facing = 3;
+  if (typeof snapCam === "function") snapCam();
+  s["ob.intro"] = true; // written when the intro opens (startNew saves right after), so a refresh cannot loop it
+  openIntroV211({ newGame: true });
+}
+
+/* ---- DOM: intro overlay, How to Play card, Tips buttons, strip x ---- */
+function ensureV211Dom() {
+  if ($("ov-intro")) return;
+  const css = document.createElement("style"); css.id = "v211-css";
+  css.textContent = `
+#ov-intro,#ov-howto{z-index:85}
+#ov-intro .panel,#ov-howto .panel{max-width:560px;width:min(94vw,560px);box-sizing:border-box}
+#ov-intro .panel{cursor:pointer;min-height:min(56vh,320px);display:flex;flex-direction:column;justify-content:center}
+#intro-body .ln{margin:6px 0;line-height:1.35}
+#intro-dots{display:flex;gap:8px;justify-content:center;margin:12px 0 6px}
+#intro-dots i{width:9px;height:9px;border-radius:50%;background:#4a3e70;display:inline-block}
+#intro-dots i.on{background:#ffe080}
+#ov-intro .choices,#ov-howto .choices{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}
+#ov-howto .panel{max-height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;text-align:left}
+#ov-howto h2{text-align:center}
+#howto-controls{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:#e0d8f0;margin:4px 0 10px}
+#howto-controls .k{color:#ffe080;font-weight:700;margin-right:4px}
+#howto-rules{margin:4px 0 6px 18px;padding:0;color:#e8e0c8;font-size:14px;line-height:1.4}
+#howto-rules li{margin:3px 0}
+#ov-howto h3{font-size:15px;color:#c8b8ff;margin:8px 0 4px}
+#ob-x{position:fixed;z-index:36;width:26px;min-width:26px;padding:0;margin:0;border:0;background:transparent;color:#d8c8a0;font-size:16px;font-weight:700;cursor:pointer;line-height:1}
+#ob-x[hidden]{display:none}
+`;
+  document.head.appendChild(css);
+  const wrap = document.createElement("div");
+  wrap.innerHTML = `
+<div class="ov" id="ov-intro" aria-label="Story intro"><div class="panel" id="intro-card"><h2 id="intro-title"></h2><div class="sub" id="intro-body"></div><div id="intro-dots"></div><div class="choices"><button class="btn" id="b-intro-next">${OB_TEXT.introNext}</button><button class="btn small" id="b-intro-skip">${OB_TEXT.introSkip}</button></div></div></div>
+<div class="ov" id="ov-howto" aria-label="How to Play"><div class="panel"><h2>${OB_TEXT.howTitle}</h2><h3>${OB_TEXT.howControls}</h3><div id="howto-controls"></div><ol id="howto-rules"></ol><div class="choices"><button class="btn" id="b-howto-close">${OB_TEXT.howClose}</button><button class="btn small" id="b-howto-tips">${OB_TEXT.tipsOn}</button><button class="btn small" id="b-howto-replay">${OB_TEXT.howReplay}</button></div></div></div>
+<button id="ob-x" hidden aria-label="Turn tips off" title="Turn tips off">×</button>
+`;
+  while (wrap.firstChild) document.body.appendChild(wrap.firstChild);
+  $("howto-rules").innerHTML = OB_TEXT.howRules.map(r => "<li>" + r.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])) + "</li>").join("");
+  $("b-intro-next").addEventListener("click", e => { e.stopPropagation(); introNextV211(); });
+  $("b-intro-skip").addEventListener("click", e => { e.stopPropagation(); closeIntroV211(); });
+  $("intro-card").addEventListener("click", e => { if (e.target.closest && e.target.closest("button")) return; introNextV211(); });
+  $("b-howto-close").addEventListener("click", () => closeHowToV211());
+  $("b-howto-tips").addEventListener("click", () => setTipsEnabled(!tipsEnabled()));
+  $("b-howto-replay").addEventListener("click", () => openIntroV211({ replay: true }));
+  $("ob-x").addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); setTipsEnabled(false); });
+  $("ob-x").addEventListener("pointerdown", e => { e.stopPropagation(); });
+  ensureV211Buttons();
+  refreshTipsButtons();
+}
+function ensureV211Buttons() {
+  if (typeof ensureV43Dom === "function") ensureV43Dom();
+  const row = $("fx-row");
+  if (row && !$("fx-tips")) {
+    const b = document.createElement("button"); b.className = "btn small fx-btn"; b.id = "fx-tips"; b.textContent = OB_TEXT.tipsOn;
+    b.addEventListener("click", () => setTipsEnabled(!tipsEnabled()));
+    row.appendChild(b);
+  }
+  const ph = $("b-phowto"); if (ph && !ph._ob) { ph._ob = true; ph.addEventListener("click", () => openHowToV211()); }
+  const th = $("b-howto"); if (th && !th._ob) { th._ob = true; th.addEventListener("click", () => openHowToV211()); }
+  refreshTipsButtons();
+}
+
+/* ---- intro ---- */
+const INTRO = { open: false, card: 0, newGame: false, replay: false };
+function renderIntroCard() {
+  const c = OB_TEXT.intro[INTRO.card];
+  $("intro-title").textContent = c.title;
+  $("intro-body").innerHTML = "";
+  c.lines.forEach(l => { const d = document.createElement("div"); d.className = "ln"; d.textContent = l; $("intro-body").appendChild(d); });
+  $("intro-dots").innerHTML = OB_TEXT.intro.map((_, i) => "<i class='" + (i === INTRO.card ? "on" : "") + "'></i>").join("");
+  $("b-intro-next").textContent = INTRO.card >= OB_TEXT.intro.length - 1 ? OB_TEXT.introBegin : OB_TEXT.introNext;
+}
+function openIntroV211(o) {
+  ensureV211Dom();
+  o = o || {};
+  INTRO.open = true; INTRO.card = 0; INTRO.newGame = !!o.newGame; INTRO.replay = !!o.replay;
+  if (INTRO.replay) { INTRO.ret = HOWTO.open ? "howto" : null; if (HOWTO.open) { $("ov-howto").classList.remove("show"); } }
+  if (INTRO.newGame) { mode = "intro"; if (typeof closeMap === "function") closeMap(true); }
+  renderIntroCard();
+  $("ov-intro").classList.add("show");
+}
+function introNextV211() {
+  if (!INTRO.open) return;
+  if (INTRO.card >= OB_TEXT.intro.length - 1) { closeIntroV211(); return; }
+  INTRO.card++; renderIntroCard();
+}
+function closeIntroV211() {
+  if (!INTRO.open) return;
+  INTRO.open = false;
+  $("ov-intro").classList.remove("show");
+  if (INTRO.newGame) {
+    INTRO.newGame = false;
+    if (mode === "intro") mode = "play";
+    // Hand-off to Elda of the Fountain's greeting (T1).
+    if (!obDone("T1")) { msg(obFill(OB_TEXT.T1, obPlatform(), true), OB_ELDA_COLOR); obMark("T1"); }
+    if (typeof saveGame === "function") saveGame();
+    return;
+  }
+  if (INTRO.replay && INTRO.ret === "howto") { $("ov-howto").classList.add("show"); }
+  INTRO.replay = false;
+}
+
+/* ---- How to Play ---- */
+const HOWTO = { open: false, prevMode: null, platform: null };
+function howToControlsHTML(platform) {
+  platform = platform || obPlatform();
+  const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  let items;
+  if (platform === "pad") {
+    const G = b => (typeof window.padGlyphHTML === "function" ? window.padGlyphHTML(b) : "[" + b + "]");
+    items = [[G("DPAD"), "move and turn"], [G("LB") + G("RB"), "strafe"], [G("A"), "attack"], [G("X"), "talk"], [G("Y"), "bag"], [G("RT"), "potion"], [G("LT"), "wait"], [G("SELECT"), "map"], [G("START"), "pause"]];
+    return items.map(([k, v]) => "<span><span class='k'>" + k + "</span>" + v + "</span>").join("");
+  }
+  const t = obTokens(platform, true);
+  if (platform === "touch") items = [["▲\uFE0E▼\uFE0E", "move"], ["◀\uFE0E▶\uFE0E", "strafe"], ["↺↻", "turn"], ["ATTACK", "attack"], ["WAIT", "wait a turn"], ["POTION", "drink a potion"], ["BAG", "bag"], ["PAUSE", "pause"], ["TALK", "talk"], ["Tap minimap", "map"]];
+  else items = [[t.move, "move"], [platform === "windows" ? t.strafe : t.turn, platform === "windows" ? "strafe" : "turn"], [platform === "windows" ? t.turn : t.strafe, platform === "windows" ? "turn" : "strafe"], ["Space", "attack"], [t.wait, "wait"], [t.potion, "potion"], [t.bag, "bag"], [t.talk, "talk"], [t.map, "map"], [t.pause, "pause"], [KL("KeyH"), "how to play"]];
+  return items.map(([k, v]) => "<span><span class='k'>" + esc(k) + "</span>" + esc(v) + "</span>").join("");
+}
+function renderHowTo() {
+  const p = obPlatform(); HOWTO.platform = p;
+  $("howto-controls").innerHTML = howToControlsHTML(p);
+  $("howto-controls").setAttribute("data-platform", p);
+  refreshTipsButtons();
+}
+function openHowToV211() {
+  ensureV211Dom();
+  if (HOWTO.open) return;
+  HOWTO.open = true;
+  HOWTO.prevMode = mode;
+  HOWTO.prevOv = [...document.querySelectorAll(".ov.show")].map(o => o.id);
+  if (mode === "play") { if (typeof closeMap === "function" && mapOpen) closeMap(true); mode = "paused"; }
+  renderHowTo();
+  $("ov-howto").classList.add("show");
+  clearInterval(HOWTO.timer);
+  HOWTO.timer = setInterval(() => { if (!HOWTO.open) { clearInterval(HOWTO.timer); return; } if (obPlatform() !== HOWTO.platform) renderHowTo(); }, 400);
+}
+function closeHowToV211() {
+  if (!HOWTO.open) return;
+  if (INTRO.open && INTRO.replay) closeIntroV211();
+  HOWTO.open = false; clearInterval(HOWTO.timer);
+  $("ov-howto").classList.remove("show");
+  if (HOWTO.prevMode === "play" && mode === "paused") mode = "play";
+}
+
+/* ---- keyboard: intro / How to Play / H (capture phase, before the game's own keys) ---- */
+window.addEventListener("keydown", e => {
+  const code = e.code;
+  if (INTRO.open) {
+    if (code === "KeyM") return;
+    if (code === "Escape") closeIntroV211();
+    else if (code === "Enter" || code === "Space" || code === "NumpadEnter" || code === "ArrowRight") introNextV211();
+    e.preventDefault(); e.stopImmediatePropagation();
+    return;
+  }
+  if (HOWTO.open) {
+    if (code === "KeyM") return;
+    if (code === "Escape" || code === "KeyH" || code === "Enter") closeHowToV211();
+    e.preventDefault(); e.stopImmediatePropagation();
+    return;
+  }
+  if (code === "KeyH" && player && (mode === "play" || mode === "paused") && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) {
+    if ($("confirm") && $("confirm").classList.contains("show")) return;
+    if (mode === "play" && anyOverlayShown() && !(typeof mapOpen !== "undefined" && mapOpen)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    openHowToV211();
+  }
+}, true);
+
+/* ---- test hooks ---- */
+(function () {
+  function boot() { ensureV211Dom(); ensureV211Buttons(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+  setTimeout(boot, 0);
+  const hook = () => {
+    if (!window.__AD64) return false;
+    window.__AD64.onboard = {
+      text: OB_TEXT, ids: OB_HINT_IDS,
+      state: () => ({ active: OB.active && { id: OB.active.id, turns: OB.active.turns, steps: OB.active.steps }, pending: OB.pending.slice(), drawn: OB.drawn, strip: OB.stripRect, pip: OB.pipDrawn || null,
+        seen: Object.fromEntries(Object.entries((world && world.dialogueSeen) || {}).filter(([k]) => k.indexOf("ob.") === 0)),
+        tips: tipsEnabled(), platform: obPlatform(), intro: { open: INTRO.open, card: INTRO.card, newGame: INTRO.newGame, replay: INTRO.replay }, howto: { open: HOWTO.open, platform: HOWTO.platform }, lastDerive: OB.lastDerive || null }),
+      tokens: (p) => obTokens(p, true), plain: (id, p, extra) => obPlainText(id, p, extra), fill: (tpl, p) => obFill(tpl, p, true),
+      route: () => Object.assign({}, cryptRoute()), goal: (p) => goalTextV211(p, true), strip: () => stripLineV211(true),
+      howToHTML: (p) => howToControlsHTML(p), townBanner: townBannerV211, setTips: setTipsEnabled,
+      openHowTo: openHowToV211, closeHowTo: closeHowToV211, openIntro: openIntroV211, tick: onboardTickV211
+    };
+    return true;
+  };
+  if (!hook()) { const t = setInterval(() => { if (hook()) clearInterval(t); }, 50); }
 })();
 
 /* __GAME_END__ */
