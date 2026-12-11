@@ -277,7 +277,7 @@ h2{font-size:26px;color:#ffd890;margin-bottom:6px;letter-spacing:2px}
  * broken downloads and copies hosted on other websites. */
 (function () {
   "use strict";
-  var I = {"v": 1, "version": "2.0.2", "code": "a7840cf0a8c4510a4f936314a3a02e4cd10a7af22708b9e7b70063ef859f5699", "three": "c4dec6cb46318fdf17c20c08553bb98df2a41c8fb619375884a2edb5fcf7c3eb", "manifest": "64607542fececfa1e1a24cc18fce31d5fd92f3c4a7f4a6237e63db0d8f59fe21"};
+  var I = {"v": 1, "version": "2.1.0", "code": "092219aa43022c3bfe31fd440c1ccd9e10731c3467c6695f2a4a3ae08f768609", "three": "c4dec6cb46318fdf17c20c08553bb98df2a41c8fb619375884a2edb5fcf7c3eb", "manifest": "5a9bd5d2b930bd1005d9713ef04691751b726f8b6dd99653fa2abcbca3364915"};
   var OFFICIAL = "https://anthonyharvey0104.github.io/ashen-depths/";
   var RETRY_KEY = "ashenDepths64.guardRetry"; // sessionStorage only; never touches saves
   var RELOAD_KEY = "ashenDepths64.guardReload"; // one automatic page reload per session for a stale page
@@ -636,7 +636,7 @@ const SAVE_KEY = "ashenDepths64.save.v1";
 const SAVE_KEY_V2 = "ashenDepths64.save.v2";
 const SAVE_KEY_V3 = "ashenDepths64.save.v3";
 const SAVE_KEY_V1_BAK = "ashenDepths64.save.v1.bak";
-const GAME_VERSION = "2.0.2";
+const GAME_VERSION = "2.1.0";
 // WASD_STRAFE is flipped by 64/build.py: false for web/Android (A/D turn, Q/E strafe),
 // true for Windows (--layout windows: A/D strafe, Q/E turn, version 3.3).
 const WASD_STRAFE = false;
@@ -1199,7 +1199,7 @@ const ROLES = {
     "town_ground", "town_wall", "town_wall_window", "ow_grass", "ow_path", "ow_cliff", "ow_water", "sky_dusk", "sky_ashen", "overworld_map",
     "floor_crypt", "floor_manor", "floor_barrow", "floor_vault", "floor_pit",
     "wall_crypt", "wall_manor", "wall_barrow", "wall_vault", "wall_pit"],
-  props: ["rubble", "dead_tree", "dead_tree_billboard", "well", "broken_fountain", "burnt_house_facade", "town_gate", "entrance_crypt", "entrance_manor", "entrance_barrow", "entrance_ice", "entrance_ember", "entrance_cave", "sealed_overlay"],
+  props: ["rubble", "dead_tree", "dead_tree_billboard", "well", "broken_fountain", "burnt_house_facade", "town_gate", "entrance_crypt", "entrance_manor", "entrance_barrow", "entrance_ice", "entrance_ember", "entrance_cave", "sealed_overlay", "stairs_exit_sealed", "stairs_exit_open", "seal"],
   monsters: ["monster_slime", "monster_bat", "monster_goblin", "monster_skeleton", "monster_spider", "monster_acolyte", "monster_censer_monk", "monster_cairn_beetle", "monster_ember_moth", "monster_gravebloom", "monster_bloomling"],
   bosses: ["boss_morgana", "boss_vesper", "boss_hollow", "boss_isolde", "boss_ashkar",
     "miniboss_goblin_warchief", "miniboss_bone_knight", "miniboss_broodmother_spider", "miniboss_cult_hierophant", "miniboss_giant_slime_king"],
@@ -1244,6 +1244,8 @@ function procFor(role) {
     case "miniboss_goblin_warchief": case "miniboss_bone_knight": case "miniboss_broodmother_spider":
     case "miniboss_cult_hierophant": case "miniboss_giant_slime_king": return procStone(2, [84, 90, 96], "#22262a");
   }
+  if (role === "stairs_exit_sealed" || role === "stairs_exit_open") return procStairs(); // 2.1: Art Bot PNGs are the real art
+  if (role === "seal") return mkCanvas(8, 8, g => {}); // 2.1: replaced by makeDerived() below when no seal.png is packed
   if (role.startsWith("monster_")) return procMonster(role.slice(8));
   if (role.startsWith("boss_")) return procBoss(role.slice(5));
   if (role.startsWith("item_")) return procIcon(role);
@@ -1278,7 +1280,7 @@ function makeDerived() {
   });
   IMG.flame = mkCanvas(32, 64, g => { const gr = g.createRadialGradient(16, 40, 2, 16, 40, 16); gr.addColorStop(0, "rgba(255,250,200,1)"); gr.addColorStop(0.4, "rgba(255,170,50,0.9)"); gr.addColorStop(1, "rgba(255,80,0,0)"); g.fillStyle = gr; g.beginPath(); g.moveTo(16, 2); g.quadraticCurveTo(30, 34, 16, 60); g.quadraticCurveTo(2, 34, 16, 2); g.fill(); });
   IMG.glow = mkCanvas(64, 64, g => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.35, "rgba(255,255,255,0.5)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
-  IMG.seal = mkCanvas(128, 128, g => { g.strokeStyle = "rgba(255,90,70,1)"; g.lineWidth = 5; g.beginPath(); g.arc(64, 64, 56, 0, Math.PI * 2); g.stroke(); g.lineWidth = 3; g.beginPath(); g.arc(64, 64, 42, 0, Math.PI * 2); g.stroke(); g.beginPath(); for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 4 / 5; g[i ? "lineTo" : "moveTo"](64 + Math.cos(a) * 42, 64 + Math.sin(a) * 42); } g.closePath(); g.stroke(); });
+  if (!IMG.seal || ART_REPORT.procedural.indexOf("seal") >= 0) IMG.seal = mkCanvas(128, 128, g => { g.strokeStyle = "rgba(255,90,70,1)"; g.lineWidth = 5; g.beginPath(); g.arc(64, 64, 56, 0, Math.PI * 2); g.stroke(); g.lineWidth = 3; g.beginPath(); g.arc(64, 64, 42, 0, Math.PI * 2); g.stroke(); g.beginPath(); for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 4 / 5; g[i ? "lineTo" : "moveTo"](64 + Math.cos(a) * 42, 64 + Math.sin(a) * 42); } g.closePath(); g.stroke(); });
 }
 
 /* ==========================================================================
@@ -1354,6 +1356,7 @@ function healPotionAmount() {
   const cap = 16 + 2 * Math.max(player.level || 1, (worldZone === "dungeon" && dungeonRun) ? depth() : 1);
   return Math.min(cap, Math.max(14, Math.ceil(maxHp() * 0.4)));
 }
+function isFountainProp(p) { return !!(p && p.fn === "fountain"); }
 function wellPriceRaw() { return 8 + 2 * (player.level || 1); }
 function wellPrice() {
   let n = wellPriceRaw();
@@ -1716,7 +1719,7 @@ function snapshotDungeonFloor() {
       inflictChance: m.inflictChance, burn: m.burn || 0, slow: m.slow || 0, freeze: m.freeze || 0,
       fly: !!m.fly, cd: m.cd || 0
     })),
-    portals: (portals || []).map(p => ({ x: p.x, y: p.y, kind: p.kind, id: p.id || null, hint: p.hint || null })),
+    portals: (portals || []).map(p => Object.assign({ x: p.x, y: p.y, kind: p.kind, id: p.id || null, hint: p.hint || null }, p.exitStairs ? { exitStairs: true, sealed: !!p.sealed } : {})),
     props: (props || []).map(p => ({ x: p.x, y: p.y, role: p.role, block: !!p.block, w: p.w, h: p.h, decal: !!p.decal })),
     exit: exitPortal ? { x: exitPortal.x, y: exitPortal.y } : null
   };
@@ -1753,7 +1756,7 @@ function restoreDungeonFloor(snap) {
   if (stairsUp) { const up = makeSprite("glow", 1.1, 1.1, { add: true, center: true }); up.material.uniforms.uColor.value.set(0.4, 0.85, 0.55); up.material.uniforms.uOpacity.value = 0.5; stairsUp.glow = up; }
   for (const c of (snap.chests || [])) addChest(c.x, c.y, !!c.locked);
   for (const f of (snap.items || [])) dropItem(f.x, f.y, f.item || null, f.gold || 0);
-  for (const p of (snap.portals || [])) addPortal(p.x, p.y, p.kind, { id: p.id, hint: p.hint });
+  for (const p of (snap.portals || [])) addPortal(p.x, p.y, p.kind, p.exitStairs ? { id: p.id, hint: p.hint, exitStairs: true, sealed: !!p.sealed } : { id: p.id, hint: p.hint });
   if (snap.exit) {
     const ex = portals.find(p => p.x === snap.exit.x && p.y === snap.exit.y) || addPortal(snap.exit.x, snap.exit.y, "exit", {});
     exitPortal = ex;
@@ -1786,6 +1789,7 @@ function restoreDungeonFloor(snap) {
   stairsLocked = !!snap.stairsLocked && !!currentBoss && !!stairs;
   sealMesh = null;
   if (stairsLocked) { sealMesh = makeSprite("seal", 1.0, 1.0, { add: true, center: true }); sealMesh.material.uniforms.uColor.value.set(1, 0.35, 0.25); sealMesh.material.uniforms.uOpacity.value = 0.9; sealMesh.userData.billboard = false; sealMesh.rotation.x = -Math.PI / 2; }
+  migrateExitStairOnRestore();
   if (typeof applyFloorExtras === "function") {
     try { applyFloorExtras(snap); } catch (e) { }
   }
@@ -1878,7 +1882,7 @@ function trimDescentWindow(st, cur) {
 function arrivalFree(x, y) {
   return canStand(x, y)
     && !(stairs && stairs.x === x && stairs.y === y) && !(stairsUp && stairsUp.x === x && stairsUp.y === y)
-    && !monsters.some(m => m.alive && m.x === x && m.y === y) && !chests.some(c => c.x === x && c.y === y);
+    && !monsters.some(m => m.alive && m.x === x && m.y === y) && !chests.some(c => c.x === x && c.y === y) && !isExitStairTile(x, y);
 }
 // Stand the hero on the nearest free walkable tile next to `tile` (never in a wall or on a monster).
 function placeBeside(tile) {
@@ -2010,9 +2014,9 @@ function buildTownMap() {
   // south approach to the gate
   fillRect(18, 28, 21, MH - 3, T_FLOOR);
   portals = []; props = []; stairs = null; stairsUp = null; exitPortal = null;
-  // well in the square
-  addProp(19, 19, "broken_fountain", { block: true, w: 1.2, h: 1.1 });
-  addProp(16, 18, "well", { block: true, w: 0.85, h: 0.7 });
+  // 2.1 #2: the fountain is the square's water. `fn: "fountain"` is its stable functional role (drink, Elda, Talk);
+  // `role` is only the art stem and changes with the rebuild stage. The old well tile (16,18) stays EMPTY.
+  addProp(19, 19, "broken_fountain", { block: true, w: 1.2, h: 1.1, fn: "fountain", npc: "elda" });
   // burnt house fronts along the north street, and trees/rubble
   addProp(4, 8, "burnt_house_facade", { block: true, w: 2.2, h: 2.15 });
   addProp(29, 8, "burnt_house_facade", { block: true, w: 2.2, h: 2.15 });
@@ -2319,6 +2323,7 @@ function handlePortal(p) {
   if (p.kind === "ow_gate") { SFX.stairs(); enterTown({ at: { x: 19, y: MH - 4 }, facing: 3, sub: "You step back into empty Dawnhollow." }); fadeIn = 1; if (saveGame()) msg("Progress saved.", "#8a9a8a"); return true; }
   if (p.kind === "dungeon") { SFX.stairs(); startBossDungeon(p.id, p); return true; }
   if (p.kind === "cave") { SFX.stairs(); startCave(p.cave || (world.caves || []).find(c => c.id === p.id), p); return true; }
+  if (p.kind === "exit" && p.sealed) { msg("A crimson seal bars the exit stair. Defeat the boss first.", "#ff9080"); SFX.locked(); return false; }
   if (p.kind === "exit") { SFX.stairs(); leaveDungeon(true); return true; }
   if (p.kind === "locked") { msg(p.hint || "The entrance is sealed.", "#ffb090"); SFX.locked(); return false; }
   return false;
@@ -2884,7 +2889,7 @@ function makeSprite(texRole, w, h, opts) {
   if (w == null) w = h * aspect; if (h == null) h = w / aspect;
   const mat = makeMat(TEX[texRole], { bill: true, add: opts.add, fullbright: opts.fullbright });
   const mesh = new THREE.Mesh(billboardGeo(w, h, !opts.center), mat);
-  mesh.frustumCulled = false; mesh.userData.billboard = true; mesh.renderOrder = opts.add ? 2 : 0;
+  mesh.frustumCulled = false; mesh.userData.billboard = true; mesh.userData.role = texRole; mesh.renderOrder = opts.add ? 2 : 0;
   spriteGroup.add(mesh); return mesh;
 }
 function glAlive() { try { const gl = renderer && renderer.getContext(); return !!(gl && !gl.isContextLost()); } catch (e) { return false; } }
@@ -3170,7 +3175,7 @@ function addFloat(wx, wy, text, color, h, variant) {
 }
 
 function burst(wx, wy, h, color, n) { for (let i = 0; i < (n || 10); i++) particles.push({ x: wx, y: wy, h, vx: (Math.random() - 0.5) * 2.2, vy: (Math.random() - 0.5) * 2.2, vh: Math.random() * 2 + 0.5, color, t: 0, life: 420 + Math.random() * 300 }); }
-function occupied(x, y) { return (player && player.x === x && player.y === y) || monsters.some(m => m.alive && m.x === x && m.y === y) || chests.some(c => c.x === x && c.y === y) || (stairs && stairs.x === x && stairs.y === y) || (stairsUp && stairsUp.x === x && stairsUp.y === y) || !!blockingPropAt(x, y); }
+function occupied(x, y) { return (player && player.x === x && player.y === y) || monsters.some(m => m.alive && m.x === x && m.y === y) || chests.some(c => c.x === x && c.y === y) || (stairs && stairs.x === x && stairs.y === y) || (stairsUp && stairsUp.x === x && stairsUp.y === y) || isExitStairTile(x, y) || !!blockingPropAt(x, y); }
 function walkNeighbors(x, y) {
   let n = 0; for (const d of DIR) { const nx = x + d.x, ny = y + d.y; if (inB(nx, ny) && tiles[ny] && isWalkTile(tiles[ny][nx])) n++; }
   return n;
@@ -3375,10 +3380,10 @@ function generateFloor() {
   if (L.isBoss) {
     if (dungeonRun && (dungeonRun.kind === "cave" || dungeonRun.kind === "descent")) spawnMiniBoss();
     else if (dungeonRun && dungeonRun.bossId && isBossBeaten(dungeonRun.bossId)) {
-      const room = rooms.find(r => r.boss) || rooms[rooms.length - 1];
-      const c = room ? center(room) : startPos;
-      openExitAt(c.x, c.y);
+      /* 2.1 #1: a beaten story dungeon's exit stair is open from the start (placed below). */
     } else spawnBoss();
+    // 2.1 #1: the way out is an exit stair in the boss room, away from the boss and loot, sealed until the boss falls.
+    placeExitStair(!currentBoss);
   }
   stairsLocked = !!currentBoss && !!stairs;
   sealMesh = null;
@@ -3430,6 +3435,7 @@ function canWalk(x, y, mover) {
   if (blockingPropAt(x, y)) return false;
   const p = portalAt(x, y);
   if (p && p.kind === "locked" && mover === player) return false;
+  if (p && p.exitStairs && (mover !== player || p.sealed)) return false;
   return true;
 }
 const P_ENT = { isPlayer: true, get x() { return player.x; }, get y() { return player.y; }, get hp() { return player.hp; }, set hp(v) { player.hp = v; } };
@@ -3507,6 +3513,91 @@ function openExitAt(x, y) {
   exitPortal.glow = glow;
   return ex;
 }
+/* 2.1 #1 — boss exit stair. Boss floors have no down stairs; the run's exit is a stair placed in the boss
+   room (room edge, >= 3 tiles from the boss, never on loot, never in a doorway). It is sealed while the boss
+   or champion lives and unseals on the kill, so the hero can gather every drop and leave when ready.
+   Stepping on the open stair calls leaveDungeon(true), which (2.0.1 #7) ends the run. */
+function isExitStairTile(x, y) { return !!(exitPortal && exitPortal.exitStairs && exitPortal.x === x && exitPortal.y === y); }
+function exitStairSpot() {
+  const room = (rooms || []).find(r => r.boss) || null;
+  const ref = currentBoss ? { x: currentBoss.x, y: currentBoss.y } : (room ? center(room) : startPos);
+  const inRoom = (x, y) => !!room && x >= room.x && x < room.x + room.w && y >= room.y && y < room.y + room.h;
+  const base = (x, y) => inB(x, y) && tiles[y][x] === T_FLOOR && !occupied(x, y) && !portalAt(x, y)
+    && !floorItems.some(f => f.x === x && f.y === y) && !(startPos && startPos.x === x && startPos.y === y)
+    && Math.abs(x - ref.x) + Math.abs(y - ref.y) >= 3;
+  // never seal a doorway: every walkable neighbour must stay inside the room
+  const noDoor = (x, y) => DIR.every(d => { const nx = x + d.x, ny = y + d.y; return !isFloorT(nx, ny) || inRoom(nx, ny); });
+  let best = null, bs = -1;
+  const d = startPos ? bfsFrom(startPos.x, startPos.y) : null;
+  const reach = (x, y) => !d || (d[y] && d[y][x] >= 0);
+  if (room) for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) {
+    if (!base(x, y) || !noDoor(x, y) || isChokeTile(x, y) || !reach(x, y)) continue;
+    const edge = DIR.some(d => !isFloorT(x + d.x, y + d.y)) ? 100 : 0;
+    // Option B (Anthony, Dec 11): the far end of the boss room, i.e. the deepest walk from where the hero comes in.
+    const far = (d && d[y] && d[y][x] >= 0) ? d[y][x] * 3 : 0;
+    const sc = edge + far + Math.abs(x - ref.x) + Math.abs(y - ref.y);
+    if (sc > bs) { bs = sc; best = { x, y }; }
+  }
+  if (!best) {
+    // fallback (odd layouts): any reachable, non-choke floor tile away from the boss
+    for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) {
+      if (!base(x, y) || isChokeTile(x, y) || !reach(x, y)) continue;
+      const sc = (inRoom(x, y) ? 100 : 0) - Math.abs(Math.abs(x - ref.x) + Math.abs(y - ref.y) - 5);
+      if (sc > bs) { bs = sc; best = { x, y }; }
+    }
+  }
+  return best;
+}
+function decorateExitPortal(p) {
+  if (!p) return;
+  removeSprite(p.glow); removeSprite(p.sealSpr); removeSprite(p.stepSpr);
+  p.glow = makeSprite("glow", 1.4, 1.4, { add: true, center: true });
+  if (p.sealed) p.glow.material.uniforms.uColor.value.set(0.95, 0.28, 0.2);
+  else p.glow.material.uniforms.uColor.value.set(0.55, 0.9, 0.45);
+  p.glow.material.uniforms.uOpacity.value = 0.7;
+  p.sealSpr = null; p.stepSpr = null;
+  const stairStem = p.sealed ? "stairs_exit_sealed" : "stairs_exit_open"; // Art Bot 2.1 art
+  if (p.exitStairs && (IMG[stairStem] || IMG.stairs_down)) {
+    const st = makeSprite(IMG[stairStem] ? stairStem : "stairs_down", 0.92, 0.92, { center: true });
+    st.userData.billboard = false; st.rotation.x = -Math.PI / 2; p.stepSpr = st;
+  }
+  if (p.sealed) {
+    const sl = makeSprite("seal", 1.0, 1.0, { add: true, center: true });
+    sl.material.uniforms.uColor.value.set(1, 0.35, 0.25); sl.material.uniforms.uOpacity.value = 0.9;
+    sl.userData.billboard = false; sl.rotation.x = -Math.PI / 2; p.sealSpr = sl;
+  }
+}
+function placeExitStair(open) {
+  const at = exitStairSpot();
+  if (!at) {
+    // last resort: never leave a boss floor without a way out
+    const c = currentBoss ? { x: currentBoss.x, y: currentBoss.y } : startPos;
+    const ex = openExitAt(c.x, c.y);
+    if (exitPortal) { exitPortal.exitStairs = true; exitPortal.sealed = !open; decorateExitPortal(exitPortal); }
+    return exitPortal || (ex && portalAt(ex.x, ex.y));
+  }
+  exitPortal = addPortal(at.x, at.y, "exit", { exitStairs: true, sealed: !open });
+  decorateExitPortal(exitPortal);
+  return exitPortal;
+}
+function unsealExitStair(bx, by) {
+  if (exitPortal && exitPortal.exitStairs) { exitPortal.sealed = false; decorateExitPortal(exitPortal); return exitPortal; }
+  if (exitPortal) return exitPortal;
+  return placeExitStair(true);
+}
+// Saves from 2.0.x: a boss floor may hold an old exit portal (on the boss tile / loot) or, mid-fight, no exit
+// at all. Move the old portal to an open exit stair away from the loot; add a sealed stair if the boss lives.
+function migrateExitStairOnRestore() {
+  if (worldZone !== "dungeon") return;
+  const bossFloor = (rooms || []).some(r => r.boss);
+  if (exitPortal && !exitPortal.exitStairs && bossFloor) {
+    const legacy = exitPortal;
+    portals = portals.filter(p => p !== legacy); exitPortal = null;
+    if (!placeExitStair(!currentBoss)) { portals.push(legacy); exitPortal = legacy; }
+  } else if (!exitPortal && bossFloor) placeExitStair(!currentBoss);
+  if (exitPortal && exitPortal.sealed && !currentBoss) exitPortal.sealed = false; // never trap the hero
+  if (exitPortal) decorateExitPortal(exitPortal);
+}
 function killEnt(e, killer) {
   e.alive = false; e.hp = 0; SFX.die();
   if (e.isPlayer) { onPlayerDeath(); return; }
@@ -3541,8 +3632,8 @@ function killEnt(e, killer) {
     const extras = [rollLoot(fl, 2), rollLoot(fl, 1), makePotion("heal")];
     extras.forEach((it, i) => { const p = spots[i]; if (p) dropItem(p.x, p.y, it); });
     if (spots[3]) dropItem(spots[3].x, spots[3].y, null, randi(25, 45) + fl * 4);
-    openExitAt(e.x, e.y);
-    msg("A way back to the road opens.", "#a0e0a0");
+    unsealExitStair(e.x, e.y);
+    msg("The seal breaks. The exit stair back to the road is open.", "#a0e0a0");
     saveGame();
   } else if (e.noLoot) {
     /* Bloomlings: 0 XP / 0 gold already applied; never drop loot. */
@@ -3703,11 +3794,12 @@ function tryWalk(dx, dy) {
   const nx = player.x + dx, ny = player.y + dy;
   const m = monAt(nx, ny); if (m) { meleeAttack(m); return; }
   const c = chestAt(nx, ny); if (c) { if (openChest(c)) afterPlayerTurn(); return; }
-  const well = blockingPropAt(nx, ny);
-  if (well && well.role === "well") { if (useWell()) afterPlayerTurn(); return; }
+  const fountain = blockingPropAt(nx, ny);
+  if (isFountainProp(fountain)) { if (useFountain()) afterPlayerTurn(); return; }
   if (inB(nx, ny) && tiles[ny][nx] === T_STAIRS && stairsLocked) { msg("A crimson seal bars the stairs. Defeat the boss first.", "#ff9080"); SFX.locked(); return; }
   const lockedP = inB(nx, ny) && portalAt(nx, ny);
   if (lockedP && lockedP.kind === "locked") { msg(lockedP.hint || "The entrance is sealed.", "#ffb090"); SFX.locked(); return; }
+  if (lockedP && lockedP.kind === "exit" && lockedP.sealed) { msg("A crimson seal bars the exit stair. Defeat the boss first.", "#ff9080"); SFX.locked(); return; }
   if (!canWalk(nx, ny, player)) { SFX.bump(); shake(2, 100); return; }
   const fx = player.x, fy = player.y;
   player.x = nx; player.y = ny; SFX.step();
@@ -3743,27 +3835,27 @@ function tryAttack() {
   if (target) { meleeAttack(target); return; }
   const c = chestAt(player.x + d.x, player.y + d.y);
   if (c) { if (openChest(c)) afterPlayerTurn(); return; }
-  const well = blockingPropAt(player.x + d.x, player.y + d.y);
-  if (well && well.role === "well") { if (useWell()) afterPlayerTurn(); return; }
+  const fountain = blockingPropAt(player.x + d.x, player.y + d.y);
+  if (isFountainProp(fountain)) { if (useFountain()) afterPlayerTurn(); return; }
   swingVisual(); SFX.miss(); animating = true; setTimeout(afterPlayerTurn, 120);
 }
 function waitTurn() { msg("You wait.", "#9890b0"); afterPlayerTurn(); }
-function useWell() {
+function useFountain() {
   const price = wellPrice();
   if (player.hp >= maxHp() && !player.burn && !player.poison && !player.bleed) {
-    if (typeof tryTalk === "function" && tryTalk({ fromWell: true })) return true;
-    msg("The cracked well still holds a little water.", "#c8d8e0");
+    if (typeof tryTalk === "function" && tryTalk({ fromFountain: true })) return true;
+    msg("The town fountain still holds cool water.", "#c8d8e0");
     return false;
   }
   if (typeof payCost === "function") {
     if (!payCost(price, true, "well")) {
-      msg("The cracked well still holds a little water. A drink would cost " + price + " gold.", "#c8d8e0");
+      msg("The town fountain still holds cool water. A drink would cost " + price + " gold.", "#c8d8e0");
       SFX.locked();
       return false;
     }
   } else {
     if (player.gold < price) {
-      msg("The cracked well still holds a little water. A drink would cost " + price + " gold.", "#c8d8e0");
+      msg("The town fountain still holds cool water. A drink would cost " + price + " gold.", "#c8d8e0");
       SFX.locked();
       return false;
     }
@@ -3773,11 +3865,12 @@ function useWell() {
   player.hp = maxHp();
   player.burn = 0; player.poison = 0; player.bleed = 0;
   SFX.potion();
-  msg("You drink from the well (−" + price + " gold). Fully healed.", "#a0e0c0");
+  msg("You drink from the fountain (−" + price + " gold). Fully healed.", "#a0e0c0");
   addFloat(player.x + 0.5, player.y + 0.5, "FULL", "#80ff90", 0.4, "heal");
   if (typeof spawnCombatImpact === "function") spawnCombatImpact(P_ENT, P_ENT, { heal: true });
   return true;
 }
+const useWell = useFountain; // 2.1 #2: old name kept as an alias for QA scripts
 function drinkPotion(sub) {
   const order = ["heal", "antidote", "draught", "balm", "bun", "loaf", "vigor"];
   sub = sub || order.find(s => countOf("potion", s)) || null;
@@ -3990,7 +4083,7 @@ function lightsFor(px, py) {
   if (theme && theme.outdoor) _lightList.push({ x: px + 3, y: 10, z: py - 4, c: [1.15, 0.72, 0.42], r: 32 });
   if (stairs) _lightList.push({ x: stairs.x + 0.5, y: 0.3, z: stairs.y + 0.5, c: stairsLocked ? [0.9, 0.2, 0.15] : [0.45, 0.3, 0.9], r: 2.6, prio: 1 });
   if (stairsUp) _lightList.push({ x: stairsUp.x + 0.5, y: 0.3, z: stairsUp.y + 0.5, c: [0.4, 0.9, 0.5], r: 2.4 });
-  if (exitPortal) _lightList.push({ x: exitPortal.x + 0.5, y: 0.4, z: exitPortal.y + 0.5, c: [0.45, 0.95, 0.5], r: 3.0 });
+  if (exitPortal) _lightList.push({ x: exitPortal.x + 0.5, y: 0.4, z: exitPortal.y + 0.5, c: exitPortal.sealed ? [0.9, 0.2, 0.15] : [0.45, 0.95, 0.5], r: 3.0 });
   const ts = torches.map(t => ({ t, d: (t.lx - px) ** 2 + (t.ly - py) ** 2 })).filter(o => o.d < 196).sort((a, b) => a.d - b.d);
   for (const o of ts) {
     if (_lightList.length >= MAX_LIGHTS) break;
@@ -4037,6 +4130,8 @@ function updateScene(dt) {
   if (stairsGlow && stairs) { stairsGlow.position.set(stairs.x + 0.5, 0.05, stairs.y + 0.5); stairsGlow.material.uniforms.uColor.value.set(stairsLocked ? 0.8 : 0.45, stairsLocked ? 0.2 : 0.3, stairsLocked ? 0.15 : 1.0); }
   if (stairsUp && stairsUp.glow) { stairsUp.glow.position.set(stairsUp.x + 0.5, 0.05, stairsUp.y + 0.5); stairsUp.glow.material.uniforms.uOpacity.value = 0.45 + 0.15 * Math.sin(time * 3); }
   if (exitPortal && exitPortal.glow) { exitPortal.glow.position.set(exitPortal.x + 0.5, 0.08, exitPortal.y + 0.5); exitPortal.glow.material.uniforms.uOpacity.value = 0.55 + 0.2 * Math.sin(time * 3); }
+  if (exitPortal && exitPortal.stepSpr) exitPortal.stepSpr.position.set(exitPortal.x + 0.5, 0.03, exitPortal.y + 0.5);
+  if (exitPortal && exitPortal.sealSpr) { exitPortal.sealSpr.position.set(exitPortal.x + 0.5, 0.06, exitPortal.y + 0.5); exitPortal.sealSpr.rotation.z = time * 0.6; exitPortal.sealSpr.material.uniforms.uOpacity.value = 0.7 + 0.25 * Math.sin(time * 4); }
   for (const pr of props) if (pr.mesh) pr.mesh.position.set(pr.x + 0.5, 0, pr.y + 0.5);
   if (sealMesh && stairs) { sealMesh.position.set(stairs.x + 0.5, 0.06, stairs.y + 0.5); sealMesh.rotation.z = time * 0.6; sealMesh.material.uniforms.uOpacity.value = 0.7 + 0.25 * Math.sin(time * 4); }
   for (let i = projectiles.length - 1; i >= 0; i--) {
@@ -4118,7 +4213,7 @@ function paintMinimapTiles(g, x, y, W, H, cell, ox, oy, radius, opts) {
   const markPortals = opts.onlyCaves ? (pr => pr.kind === "cave") : (pr => true);
   for (const pr of portals) if (markPortals(pr) && inB(pr.x, pr.y) && (opts.skipExplored || (explored[pr.y] && explored[pr.y][pr.x]))) {
     const cave = pr.kind === "cave" && ((pr.cave) || (world.caves || []).find(c => c.id === pr.id));
-    g.fillStyle = pr.kind === "locked" ? "#705060" : pr.kind === "exit" ? "#60e080" : pr.kind === "cave" ? (cave && cave.noted ? "#ffe080" : "#c08040") : pr.kind === "dungeon" ? "#d0a0ff" : "#e0d080";
+    g.fillStyle = pr.kind === "locked" ? "#705060" : pr.kind === "exit" ? (pr.sealed ? "#ff5040" : "#60e080") : pr.kind === "cave" ? (cave && cave.noted ? "#ffe080" : "#c08040") : pr.kind === "dungeon" ? "#d0a0ff" : "#e0d080";
     g.fillRect(ox + pr.x * cell + cell * 0.15, oy + pr.y * cell + cell * 0.15, cell * 0.7, cell * 0.7);
     if (cave && cave.noted) {
       g.strokeStyle = "#fff4b0"; g.lineWidth = Math.max(1, cell * 0.12);
@@ -4255,7 +4350,7 @@ function project(wx, wh, wz) { const v = _pv.set(wx, wh, wz).project(camera); if
 function facingHint() {
   const d = DIR[player.facing], x = player.x + d.x, y = player.y + d.y;
   const c = chestAt(x, y); if (c) return c.locked ? (countOf("key", "key") ? "Locked chest — bump or attack to unlock (uses a key)" : "Locked chest — you need an Iron Key") : "Chest — bump or attack to open";
-  const well = blockingPropAt(x, y); if (well && well.role === "well") return (typeof wellFacingHint === "function" ? wellFacingHint() : ("The cracked well — bump to drink, " + wellPrice() + " gold"));
+  const fountain = blockingPropAt(x, y); if (isFountainProp(fountain)) return (typeof wellFacingHint === "function" ? wellFacingHint() : ("The town fountain — bump to drink, " + wellPrice() + " gold"));
   if (typeof npcFacingHint === "function") { const nh = npcFacingHint(x, y); if (nh) return nh; }
   if (stairs && x === stairs.x && y === stairs.y) return stairsLocked ? "Sealed stairs — defeat the boss first" : "Stairs down — step forward to descend";
   if (stairsUp && x === stairsUp.x && y === stairsUp.y) return floorNum <= 1 ? "Stairs up — step forward to return to the road" : "Stairs up — climb to the previous floor";
@@ -4263,6 +4358,8 @@ function facingHint() {
   if (p) {
     if (p.kind === "town_gate") return "Town gate — the ashen road lies beyond";
     if (p.kind === "ow_gate") return "Town gate — back to Dawnhollow";
+    if (p.kind === "exit" && p.sealed) return "Sealed exit stair — defeat the boss first";
+    if (p.kind === "exit" && p.exitStairs) return "Exit stair — step forward to return to the road";
     if (p.kind === "exit") return "A way back to the road — step forward to leave";
     if (p.kind === "locked") return p.hint || "A sealed entrance";
     if (p.kind === "dungeon" && p.def) return p.def.name + " — step forward to enter";
@@ -4973,11 +5070,7 @@ function remakeEntitySprites() {
       m.aura.material.uniforms.uColor.value.set(0.9, 0.2, 0.5); m.aura.material.uniforms.uOpacity.value = 0.3;
     } else m.aura = null;
   }
-  if (exitPortal) {
-    const glow = makeSprite("glow", 1.4, 1.4, { add: true, center: true });
-    glow.material.uniforms.uColor.value.set(0.55, 0.9, 0.45); glow.material.uniforms.uOpacity.value = 0.7;
-    exitPortal.glow = glow;
-  }
+  if (exitPortal) { exitPortal.glow = null; exitPortal.sealSpr = null; exitPortal.stepSpr = null; decorateExitPortal(exitPortal); }
   sealMesh = null;
   if (stairsLocked) { sealMesh = makeSprite("seal", 1.0, 1.0, { add: true, center: true }); sealMesh.material.uniforms.uColor.value.set(1, 0.35, 0.25); sealMesh.material.uniforms.uOpacity.value = 0.9; sealMesh.userData.billboard = false; sealMesh.rotation.x = -Math.PI / 2; }
   if (props && props.length) placeWorldSprites();
@@ -5055,8 +5148,8 @@ function bindEarly() { glCanvas = $("gl"); hudCanvas = $("hud"); hud = hudCanvas
 window.__AD64 = {
   errors: _errors, art: ART_REPORT, version: GAME_VERSION, wasdStrafe: WASD_STRAFE, store: () => Store.available,
   audio: () => ({ decoded: Object.keys(SFX.buffers), theme: !!(SFX.musicWanted && SFX.musicSrc), muted: SFX.muted, unlocked: SFX.unlocked, duration: SFX.buffers.somber_theme ? SFX.buffers.somber_theme.duration : 0, loopStart: SFX.musicSrc ? SFX.musicSrc.loopStart : null, loopEnd: SFX.musicSrc ? SFX.musicSrc.loopEnd : null }),
-  depth: () => depth(), healPotionAmount: () => healPotionAmount(), wellPrice: () => wellPrice(), caveChampions: () => CAVE_CHAMPIONS, bossDungeons: () => BOSS_DUNGEONS.map(d => ({ id: d.id, baseTier: d.baseTier, floors: d.floors })), floorSignature, snapshotDungeonFloor,
-  state: () => ({ mode, floor: floorNum, gen: genKind, theme: theme && theme.name, zone: worldZone, depth: depth(), animating, mapOpen, location: locationCaption(), bossesBeaten: (world.bossesBeaten || []).slice(), caves: (world.caves || []).map(c => ({ id: c.id, name: c.name, floors: c.floors, x: c.x, y: c.y })), dungeon: dungeonRun && { id: dungeonRun.id, name: dungeonRun.name, kind: dungeonRun.kind, floor: floorNum, floors: dungeonRun.floors, baseTier: dungeonRun.baseTier }, portals: portals.map(p => ({ x: p.x, y: p.y, kind: p.kind, id: p.id || null })), player: player && { x: player.x, y: player.y, facing: player.facing, hp: player.hp, maxHp: player && player.baseMaxHp != null ? maxHp() : 0, level: player.level, gold: player.gold, inv: player.inv && player.inv.length, weapon: player.equip && player.equip.weapon && player.equip.weapon.name }, monsters: monsters.filter(m => m.alive).length, boss: currentBoss && { name: currentBoss.name, title: currentBoss.title || "Champion", color: currentBoss.color || "#ff9a50", intro: currentBoss.intro || "", hp: currentBoss.hp, x: currentBoss.x, y: currentBoss.y, seen: currentBoss.seen, storyBoss: !!currentBoss.storyBoss }, chests: chests.length, items: floorItems.length, torches: torches.length, view: [viewW, viewH], touch: SHOW_TOUCH, landscape: LANDSCAPE_TOUCH, gl: renderer && renderer.getContext() && renderer.getContext().constructor.name, buffer: renderer && [renderer.domElement.width, renderer.domElement.height], drawCalls: renderer && renderer.info.render.calls, pdb: renderer && renderer.getContext().getContextAttributes().preserveDrawingBuffer, aa: renderer && renderer.getContext().getContextAttributes().antialias, tris: renderer && renderer.info.render.triangles }),
+  depth: () => depth(), healPotionAmount: () => healPotionAmount(), wellPrice: () => wellPrice(), fountainPrice: () => wellPrice(), caveChampions: () => CAVE_CHAMPIONS, bossDungeons: () => BOSS_DUNGEONS.map(d => ({ id: d.id, baseTier: d.baseTier, floors: d.floors })), floorSignature, snapshotDungeonFloor,
+  state: () => ({ mode, floor: floorNum, gen: genKind, theme: theme && theme.name, zone: worldZone, depth: depth(), animating, mapOpen, location: locationCaption(), bossesBeaten: (world.bossesBeaten || []).slice(), caves: (world.caves || []).map(c => ({ id: c.id, name: c.name, floors: c.floors, x: c.x, y: c.y })), dungeon: dungeonRun && { id: dungeonRun.id, name: dungeonRun.name, kind: dungeonRun.kind, floor: floorNum, floors: dungeonRun.floors, baseTier: dungeonRun.baseTier }, portals: portals.map(p => ({ x: p.x, y: p.y, kind: p.kind, id: p.id || null, sealed: !!p.sealed, exitStairs: !!p.exitStairs })), player: player && { x: player.x, y: player.y, facing: player.facing, hp: player.hp, maxHp: player && player.baseMaxHp != null ? maxHp() : 0, level: player.level, gold: player.gold, inv: player.inv && player.inv.length, weapon: player.equip && player.equip.weapon && player.equip.weapon.name }, monsters: monsters.filter(m => m.alive).length, boss: currentBoss && { name: currentBoss.name, title: currentBoss.title || "Champion", color: currentBoss.color || "#ff9a50", intro: currentBoss.intro || "", hp: currentBoss.hp, x: currentBoss.x, y: currentBoss.y, seen: currentBoss.seen, storyBoss: !!currentBoss.storyBoss }, chests: chests.length, items: floorItems.length, torches: torches.length, view: [viewW, viewH], touch: SHOW_TOUCH, landscape: LANDSCAPE_TOUCH, gl: renderer && renderer.getContext() && renderer.getContext().constructor.name, buffer: renderer && [renderer.domElement.width, renderer.domElement.height], drawCalls: renderer && renderer.info.render.calls, pdb: renderer && renderer.getContext().getContextAttributes().preserveDrawingBuffer, aa: renderer && renderer.getContext().getContextAttributes().antialias, tris: renderer && renderer.info.render.triangles }),
   cull: () => ({ ...cullStats }), lastMsg: () => msgs.length ? msgs[msgs.length - 1].text : "", toTitle: () => goTitle(),
   openGallery, closeGallery, openGalleryItem, galleryDelta, closeGalleryViewer, galleryState,
   wallpaper: () => { const it = currentGalleryItem(); return { item: it && it.id, isWallpaper: isWallpaperItem(it), phone: isPhoneWallpaper(it), bar: !!($("gallery-wp") && $("gallery-wp").classList.contains("show")), share: wallpaperShareAvailable(), steps: $("gallery-wp-steps") ? $("gallery-wp-steps").textContent : "", fullUrl: it ? galleryUrl(it, "f") : null, fallback: !!($("gallery-save-fallback") && $("gallery-save-fallback").classList.contains("show")) }; },
@@ -5112,7 +5205,7 @@ window.__AD64 = {
       zone: worldZone, floor: floorNum, mode, animating, mapOpen,
       player: player && { x: player.x, y: player.y, facing: player.facing, hp: player.hp, gold: player.gold, level: player.level },
       stairsDown, stairsUp: stairsUpT,
-      portals: portals.map(p => ({ x: p.x, y: p.y, kind: p.kind, id: p.id || null })),
+      portals: portals.map(p => ({ x: p.x, y: p.y, kind: p.kind, id: p.id || null, sealed: !!p.sealed, exitStairs: !!p.exitStairs })),
       foes: monsters.filter(m => m.alive).map(m => ({ x: m.x, y: m.y, hp: m.hp, boss: !!m.isBoss, name: m.name, title: m.title || null })),
       chests: chests.map(c => ({ x: c.x, y: c.y, locked: !!c.locked })),
       items: floorItems.map(f => ({ x: f.x, y: f.y, kind: f.item && f.item.kind, name: f.item && f.item.name, relic: !!(f.item && f.item.relic) })),
@@ -5160,9 +5253,9 @@ const RETIRE_TEXT = {
   "elda.offer": "You've earned rest. Will you stay?",
   "elda.offer.choice.retire": "Retire",
   "elda.offer.choice.keep": "Keep Adventuring",
-  "elda.talk.ineligible": "Rest when you are ready. The well will wait, and so will I.",
+  "elda.talk.ineligible": "Rest when you are ready. The fountain will wait, and so will I.",
   "elda.talk.all_trades": "Every trade in Dawnhollow already has a keeper.",
-  "elda.flavor.laughter": "The well remembers laughter. Help me bring it back.",
+  "elda.flavor.laughter": "The fountain remembers laughter. Help me bring it back.",
   "elda.flavor.window": "One lit window is enough to start a street.",
   "elda.flavor.spark": "You rose in the square. That spark is a gift.",
   "elda.flavor.clearer": "The water grows clearer with every hearth you light.",
@@ -5176,7 +5269,7 @@ const RETIRE_TEXT = {
   "retire.confirm.starter_note": "A new hero starts with a Rusty Sword and two Healing Potions.",
   "retire.confirm.btn.yes": "Yes, I'll Stay",
   "retire.confirm.btn.cancel": "Not Yet",
-  "ceremony.hang_gear": "You hang your gear by the well. The road will remember your hands.",
+  "ceremony.hang_gear": "You hang your gear by the fountain. The road will remember your hands.",
   "ceremony.banner.title": "THE TOWN WAKES",
   "ceremony.banner.sub": "A hearth is lit. Life remembers the way home.",
   "ceremony.shop_opens": "{shop} opens its door. Dawnhollow takes a brave breath.",
@@ -5210,7 +5303,7 @@ const RETIRE_TEXT = {
   "ceremony.reveal.scribe": "You were a Scribe. The Lantern Desk will keep the town's memory.",
   "ceremony.reveal.herbalist": "You were a Herbalist. Tend the Quiet Garden; green still grows here.",
   "ceremony.reveal.bard": "You were a Bard. The Square Stage is yours; let the town hear hope.",
-  "stage.0.blurb": "Ash lies on the square. The well still stands, and Elda keeps watch.",
+  "stage.0.blurb": "Ash lies on the square. The fountain still stands, and Elda keeps watch.",
   "stage.1.blurb": "A chimney breathes. One window shines, and the street begins again.",
   "stage.2.blurb": "A second house mends. The fountain stirs, as if it remembers song.",
   "stage.3.blurb": "A door stands open. The square is clear, and trade can find a place.",
@@ -5239,6 +5332,8 @@ const RETIRE_TEXT = {
   "shop.voice.merchant": "Gold is only good if there's a town to spend it in.",
   "shop.voice.carpenter": "A sound roof, then a shop, then a street.",
   "shop.voice.armorer": "Fit it once. Wear it for every floor below.",
+  /* 2.1 #3: a retired Armorer (old saves) now working at the Forge (Story Bot, approved). */
+  "shop.voice.armorer.at_forge": "I work the Forge now. Fit it once, and wear it every floor below.",
   "shop.voice.scribe": "I wrote the way down. You walk it.",
   "shop.voice.herbalist": "The ash still grows a green leaf, if you look.",
   "shop.voice.bard": "Hear this? That's Dawnhollow learning its own name.",
@@ -5285,7 +5380,14 @@ function RT(id, vars) {
    retirement / rebuild / shops / reliquary, Art Gallery unlock + fairy.
    ========================================================================== */
 
-const RETIRE_CLASSES = ["blacksmith", "weaponsmith", "baker", "apothecary", "innkeeper", "merchant", "carpenter", "armorer", "scribe", "herbalist", "bard"];
+// 2.1 #3: the Armorer merged into the Blacksmith (The Forge). Ten assignable trades; "armorer" survives only as a
+// legacy class id on old saves (retired rows keep their stage credit and are shown working at the Forge).
+const RETIRE_CLASSES = ["blacksmith", "weaponsmith", "baker", "apothecary", "innkeeper", "merchant", "carpenter", "scribe", "herbalist", "bard"];
+const MERGED_CLASSES = { armorer: "blacksmith" };
+// 2.1 #3: The Forge and The Blade Rack are town fixtures from a new game ("the split applies all the time").
+const SMITH_FIXTURES = ["blacksmith", "weaponsmith"];
+const FORGE_KINDS = ["armor", "shield", "ring", "amulet"];
+const BLADE_RACK_KINDS = ["weapon"];
 const RETIRE_CLASS_NAME = {
   blacksmith: "Blacksmith", weaponsmith: "Weaponsmith", baker: "Baker", apothecary: "Apothecary",
   innkeeper: "Innkeeper", merchant: "Merchant", carpenter: "Carpenter", armorer: "Armorer",
@@ -5442,6 +5544,37 @@ function initRetirementWorld(w) {
   if (!w.dialogueSeen || typeof w.dialogueSeen !== "object") w.dialogueSeen = {};
   if (w.galleryUnlocked == null) w.galleryUnlocked = isGalleryUnlocked();
   if (w.bardDiscount == null) w.bardDiscount = false;
+  mergeArmorerIntoForge(w);
+}
+// 2.1 #3 save migration (additive, runs once): fold world.shops.armorer into world.shops.blacksmith.
+function mergeArmorerIntoForge(w) {
+  if (!w || !w.shops) return;
+  for (const r of (w.retired || [])) if (r && MERGED_CLASSES[r.classId] && !r.shop) r.shop = MERGED_CLASSES[r.classId];
+  const a = w.shops.armorer;
+  if (!a || typeof a !== "object" || a.mergedInto) return;
+  const b = w.shops.blacksmith = (w.shops.blacksmith && typeof w.shops.blacksmith === "object") ? w.shops.blacksmith : { open: true, stock: [], upgradesDone: {} };
+  b.open = true;
+  if (Array.isArray(a.stock) && a.stock.length) b.stock = (Array.isArray(b.stock) ? b.stock : []).concat(a.stock);
+  if (b.stockSeed == null && a.stockSeed != null) b.stockSeed = a.stockSeed;
+  const ud = Object.assign({}, a.upgradesDone || {});
+  for (const k of Object.keys(b.upgradesDone || {})) ud[k] = (b.upgradesDone[k] || ud[k]); // union: a spent use stays spent
+  b.upgradesDone = ud;
+  a.mergedInto = "blacksmith";
+}
+// 2.1 #3: a living hero still hiding the old Armorer trade becomes a Blacksmith (or another free trade).
+function remapMergedHeroClass(p, retired) {
+  if (!p || !p.hiddenClass || !MERGED_CLASSES[p.hiddenClass]) return p;
+  const used = {};
+  for (const r of (retired || [])) if (r && r.classId) used[r.classId] = true;
+  const target = MERGED_CLASSES[p.hiddenClass];
+  const from = p.hiddenClass;
+  if (!used[target]) p.hiddenClass = target;
+  else {
+    const avail = RETIRE_CLASSES.filter(id => !used[id]);
+    p.hiddenClass = avail.length ? avail[stableHash(String(p.name || "") + ":" + (p.retireLevel || 0)) % avail.length] : null;
+  }
+  p.mergedFromClass = from;
+  return p;
 }
 function availableClasses() {
   const used = {};
@@ -5476,6 +5609,7 @@ function migrateRetirementSave(d) {
     p.hiddenClass = avail.length ? avail[h % avail.length] : null;
   }
   if (p.retireLevel == null) p.retireLevel = 5 + (h % 8);
+  remapMergedHeroClass(p, d.world.retired);
   if (p.classHintShown == null) p.classHintShown = false;
   if (p.retireReadyHintShown == null) p.retireReadyHintShown = false;
   if (p.retireUnlocked == null) p.retireUnlocked = (p.level || 1) >= p.retireLevel;
@@ -5525,6 +5659,7 @@ function attachRetirementSave(payload) {
 function applyRetirementPlayer(p) {
   if (!player || !p) return;
   if ("hiddenClass" in p) player.hiddenClass = p.hiddenClass;
+  remapMergedHeroClass(player, world && world.retired);
   if (typeof p.retireLevel === "number") player.retireLevel = p.retireLevel;
   player.classHintShown = !!p.classHintShown;
   player.retireReadyHintShown = !!p.retireReadyHintShown;
@@ -5677,12 +5812,12 @@ function hideOverlay(id) { hideOverlaySafe(id); }
 function npcAtFace() {
   if (!player) return null;
   const d = DIR[player.facing], x = player.x + d.x, y = player.y + d.y;
-  return (props || []).find(p => p.x === x && p.y === y && (p.npc || p.shop || p.role === "well" || p.reliquary || p.stall)) || null;
+  return (props || []).find(p => p.x === x && p.y === y && (p.npc || p.shop || p.fn === "fountain" || p.reliquary || p.stall)) || null;
 }
 function wellFacingHint() {
-  const drink = "The cracked well — bump to drink, " + wellPrice() + " gold";
-  if (retireEligible()) return "Elda of the Well — Talk (T) to rest, or drink for " + wellPrice() + " gold";
-  return "Elda of the Well — Talk (T). " + drink;
+  const drink = "The town fountain — bump to drink, " + wellPrice() + " gold";
+  if (retireEligible()) return "Elda of the Fountain — Talk (T) to rest, or drink for " + wellPrice() + " gold";
+  return "Elda of the Fountain — Talk (T). " + drink;
 }
 function npcFacingHint(x, y) {
   const p = (props || []).find(pr => pr.x === x && pr.y === y);
@@ -5700,35 +5835,36 @@ function tryTalk(opts) {
   ensureV43Dom();
   if (mode !== "play" || worldZone !== "town") return false;
   const d = DIR[player.facing], x = player.x + d.x, y = player.y + d.y;
-  const prop = (props || []).find(pr => pr.x === x && pr.y === y) || (opts.fromWell ? blockingPropAt(x, y) : null);
-  const fromWell = opts.fromWell || (prop && prop.role === "well");
-  if (fromWell || (prop && prop.npc === "elda")) return talkElda();
+  const fromFountainBump = !!(opts.fromFountain || opts.fromWell);
+  const prop = (props || []).find(pr => pr.x === x && pr.y === y) || (fromFountainBump ? blockingPropAt(x, y) : null);
+  const fromFountain = fromFountainBump || (prop && prop.fn === "fountain");
+  if (fromFountain || (prop && prop.npc === "elda")) return talkElda();
   if (prop && prop.npc === "bram") return talkBram(prop);
   if (prop && prop.npc === "calden") return talkCalden();
   if (prop && prop.shop) { openClassShop(prop.shop); return true; }
   if (prop && prop.reliquary) { openReliquary(); return true; }
   if (prop && prop.stall) { openBramStall(); return true; }
-  if (opts.fromWell) return false;
+  if (fromFountainBump) return false;
   return false;
 }
 function talkElda() {
   if (world && world.npc) world.npc.elda = true;
   markDialogue("elda-meet");
   if (player && player.hiddenClass == null && availableClasses().length === 0) {
-    showTalk("Elda of the Well", "Every trade in Dawnhollow already has a keeper.", [{ label: "Leave", fn: null }]);
+    showTalk("Elda of the Fountain", "Every trade in Dawnhollow already has a keeper.", [{ label: "Leave", fn: null }]);
     return true;
   }
   if (retireEligible()) {
-    showTalk("Elda of the Well", "You've earned rest. Will you stay?", [
+    showTalk("Elda of the Fountain", "You've earned rest. Will you stay?", [
       { label: "Retire", fn: () => showRetireConfirm() },
       { label: "Keep Adventuring", fn: () => msg("The road will wait.", "#c8d0e8") }
     ]);
     return true;
   }
   const line = (world.rebuildStage >= 1)
-    ? "The well still holds. When you are ready to stay, come and tell me."
-    : "Drink if you need, wanderer. The well keeps what kindness it can.";
-  showTalk("Elda of the Well", line, [{ label: "Leave", fn: null }]);
+    ? "The fountain still holds. When you are ready to stay, come and tell me."
+    : "Drink if you need, wanderer. The fountain keeps what kindness it can.";
+  showTalk("Elda of the Fountain", line, [{ label: "Leave", fn: null }]);
   return true;
 }
 function talkBram(prop) {
@@ -5862,8 +5998,16 @@ function openClassShop(classId) {
   $("shop-title").textContent = name;
   const lines = [];
   const add = (label, cost, fn, note) => lines.push({ label: label + (cost != null ? " — " + cost + "g" : ""), cost, fn, note });
-  if (classId === "blacksmith") add("Affix re-roll / repair (non-relic)", priceCeil(25 + 15 * t, "perm"), () => shopRepair());
+  if (MERGED_CLASSES[classId]) classId = MERGED_CLASSES[classId];
+  if (classId === "blacksmith") {
+    add("Affix re-roll — armor, shield, ring, amulet", priceCeil(25 + 15 * t, "cons"), () => shopRepair("armor"));
+    add("Armor fit +1 DEF (once/piece)", priceCeil(80 + 30 * t, "perm"), () => shopArmorFit());
+    add("Shield strap +3% block (once)", priceCeil(60 + 24 * t, "perm"), () => shopShieldStrap());
+    add("Relic care +1 ATK (once)", priceCeil(120 + 40 * t, "perm"), () => shopRelicCare("atk"));
+    add("Relic care +3% crit (once)", priceCeil(120 + 40 * t, "perm"), () => shopRelicCare("crit"));
+  }
   if (classId === "weaponsmith") {
+    add("Affix re-roll — weapon", priceCeil(25 + 15 * t, "cons"), () => shopRepair("weapon"));
     add("Relic care +1 ATK (once)", priceCeil(120 + 40 * t, "perm"), () => shopRelicCare("atk"));
     add("Relic care +3% crit (once)", priceCeil(120 + 40 * t, "perm"), () => shopRelicCare("crit"));
     add("Temp sharpen +1 ATK (this dungeon)", priceCeil(30 + 12 * t, "cons"), () => shopSharpen());
@@ -5880,10 +6024,6 @@ function openClassShop(classId) {
   if (classId === "innkeeper") add("Full rest (clear DoTs)", innPrice(), () => shopInn(), "inn");
   if (classId === "merchant") lines.push({ label: "Browse wares", fn: () => openMerchant() });
   if (classId === "carpenter") add("Mapping chalk (30% floor)", priceCeil(20 + 8 * t, "cons"), () => shopChalk());
-  if (classId === "armorer") {
-    add("Armor fit +1 DEF (once/piece)", priceCeil(80 + 30 * t, "perm"), () => shopArmorFit());
-    add("Shield strap +3% block (once)", priceCeil(60 + 24 * t, "perm"), () => shopShieldStrap());
-  }
   if (classId === "scribe") {
     ["fireball", "blink", "mapping", "warding", "return"].forEach(sub => {
       const bases = { fireball: 40 + 16 * t, blink: 32 + 12 * t, mapping: 24 + 8 * t, warding: 40 + 16 * t, return: 28 + 10 * t };
@@ -5962,8 +6102,8 @@ function shopGive(it) {
 }
 function shopRepair() { msg("The steel is tended. (Placeholder repair — affix kept.)", "#c8e0b0"); return true; }
 function shopRelicCare(stat) {
-  if ((world.rebuildStage || 0) < 4 || !(classRetired("blacksmith") || classRetired("weaponsmith"))) {
-    msg("The forge is not yet ready for relic care.", "#c8d0e8"); return false;
+  if ((world.rebuildStage || 0) < 4 || !(classRetired("blacksmith") || classRetired("weaponsmith") || classRetired("armorer"))) { // 2.1 #3: either smith (a legacy Armorer keeps the Forge)
+    msg("The Forge is not yet ready for relic care.", "#c8d0e8"); return false;
   }
   const it = (player.equip && player.equip.weapon && player.equip.weapon.relic) ? player.equip.weapon : (player.inv || []).find(x => x && x.relic);
   if (!it) { msg("You have no relic to tend.", "#c8d0e8"); return false; }
@@ -6077,9 +6217,9 @@ function decorateTownV43() {
   initRetirementWorld(world);
   recomputeRebuildStage();
   const stage = world.rebuildStage || 0;
-  // Elda is talkable at the well from stage 0.
-  const well = (props || []).find(p => p.role === "well");
-  if (well) well.npc = "elda";
+  // 2.1 #2: Elda is talkable at the fountain from stage 0 (functional flag, not the art role).
+  const fountain = (props || []).find(p => p.fn === "fountain");
+  if (fountain) fountain.npc = "elda";
   // Reliquary chest near the square
   if (!(props || []).some(p => p.reliquary)) addProp(21, 18, "item_chest", { block: true, w: 0.7, h: 0.7, reliquary: true });
   // Shops: place a prop on the south edges of the north facades / square as classes retire
@@ -6889,7 +7029,7 @@ function flavorLine(prefix) {
 function talkElda() {
   if (world && world.npc) world.npc.elda = true;
   markDialogue("elda-meet");
-  const title = "Elda of the Well";
+  const title = "Elda of the Fountain";
   if (player && player.hiddenClass == null && availableClasses().length === 0) {
     showTalk(title, RT("elda.talk.all_trades"), [{ label: "Leave", fn: null }], "elda");
     return true;
@@ -7172,12 +7312,13 @@ function shopGiveFromStock(entry) {
 
 function openClassShop(classId) {
   ensureV43Dom();
+  if (MERGED_CLASSES[classId]) classId = MERGED_CLASSES[classId]; // 2.1 #3: old Armorer calls open The Forge
   const ov = $("ov-shop");
   if (ov) ov.classList.remove("sell-open");
   const name = shopNameOf(classId);
   const t = tBosses();
   $("shop-title").textContent = name;
-  const voice = RT("shop.voice." + classId) || "";
+  const voice = smithVoice(classId);
   const lines = [];
   const add = (label, cost, fn, note) => lines.push({ label: label + (cost != null ? " — " + cost + "g" : ""), cost: cost, fn: fn, note: note });
   const stock = (world.shops[classId] && world.shops[classId].stock) || [];
@@ -7197,18 +7338,23 @@ function openClassShop(classId) {
       });
     });
   };
-  if (classId === "blacksmith") add("Affix re-roll / repair (non-relic)", priceCeil(25 + 15 * t, "cons"), () => shopRepair());
+  // 2.1 #3: The Forge = armor side (+ merged Armorer fit / strap) + relic care; The Blade Rack = weapons, relic care, sharpen.
+  // Relic care at either smith (Anthony, Dec 11).
+  if (classId === "blacksmith") {
+    add("Affix re-roll — armor, shield, ring, amulet", priceCeil(25 + 15 * t, "cons"), () => shopRepair("armor"));
+    add("Armor fit +1 DEF (once/piece)", priceCeil(80 + 30 * t, "perm"), () => shopArmorFit());
+    add("Shield strap +3% block (once)", priceCeil(60 + 24 * t, "perm"), () => shopShieldStrap());
+    add("Relic care +1 ATK (once)", priceCeil(120 + 40 * t, "perm"), () => shopRelicCare("atk"));
+    add("Relic care +3% crit (once)", priceCeil(120 + 40 * t, "perm"), () => shopRelicCare("crit"));
+  }
   if (classId === "weaponsmith") {
+    add("Affix re-roll — weapon", priceCeil(25 + 15 * t, "cons"), () => shopRepair("weapon"));
     add("Relic care +1 ATK (once)", priceCeil(120 + 40 * t, "perm"), () => shopRelicCare("atk"));
     add("Relic care +3% crit (once)", priceCeil(120 + 40 * t, "perm"), () => shopRelicCare("crit"));
     add("Temp sharpen +1 ATK (this dungeon)", priceCeil(30 + 12 * t, "cons"), () => shopSharpen());
   }
   if (classId === "baker" || classId === "apothecary" || classId === "scribe" || classId === "herbalist" || classId === "carpenter" || classId === "merchant") addStock();
   if (classId === "innkeeper") add("Full rest (clear DoTs)", innPrice(), () => shopInn(), "inn");
-  if (classId === "armorer") {
-    add("Armor fit +1 DEF (once/piece)", priceCeil(80 + 30 * t, "perm"), () => shopArmorFit());
-    add("Shield strap +3% block (once)", priceCeil(60 + 24 * t, "perm"), () => shopShieldStrap());
-  }
   if (classId === "bard") add("Tip the stage (cosmetic)", 5, () => { msg("A quiet note hangs in the square.", "#e0d0ff"); }, "tip");
   _openShopAgain = () => openClassShop(classId);
   renderShop(voice, lines, classId === "merchant");
@@ -7407,9 +7553,9 @@ function decorateTownV43() {
   const wallB = (IMG[st.window] || (ART_EMBED && ART_EMBED[st.window])) ? st.window : "town_wall_window";
   const floor = (IMG[st.ground] || (ART_EMBED && ART_EMBED[st.ground])) ? st.ground : "town_ground";
   theme = Object.assign({}, THEME_TOWN, { walls: [wallA, wallB], floorTex: floor });
-  const well = (props || []).find(p => p.role === "well");
-  if (well) well.npc = "elda";
-  const fountain = (props || []).find(p => p.x === 19 && p.y === 19);
+  // 2.1 #2: the fountain keeps fn: "fountain" (drink / Elda / Talk); only its art `role` follows the stage.
+  const fountain = (props || []).find(p => p.fn === "fountain") || (props || []).find(p => p.x === 19 && p.y === 19);
+  if (fountain) { fountain.fn = "fountain"; fountain.npc = "elda"; }
   if (fountain && st.fountain && (IMG[st.fountain] || (ART_EMBED && ART_EMBED[st.fountain]))) fountain.role = st.fountain;
   const fa = props.find(p => p.x === 4 && p.y === 8);
   const fb = props.find(p => p.x === 29 && p.y === 8);
@@ -7425,15 +7571,17 @@ function decorateTownV43() {
   if (!(props || []).some(p => p.reliquary)) addProp(21, 18, "item_chest", { block: true, w: 0.7, h: 0.7, reliquary: true });
   {
     const eldaSz = { w: 0.35 * 1.5, h: 0.78 };
-    const eldaBody = (props || []).find(p => p.npc === "elda" && p.role !== "well");
+    const eldaBody = (props || []).find(p => p.npc === "elda" && p.fn !== "fountain");
     if (eldaBody) { eldaBody.w = eldaSz.w; eldaBody.h = eldaSz.h; }
     else {
-      const erole = (IMG.npc_elda || (ART_EMBED && ART_EMBED.npc_elda)) ? "npc_elda" : "well";
-      addProp(15, 18, erole, { block: true, w: eldaSz.w, h: eldaSz.h, npc: "elda" });
+      // 2.1 #2: Elda stands on the fountain's west side (18,19), off the start-to-gate walk.
+      const erole = (IMG.npc_elda || (ART_EMBED && ART_EMBED.npc_elda)) ? "npc_elda" : "lantern_post";
+      addProp(ELDA_TILE.x, ELDA_TILE.y, erole, { block: true, w: eldaSz.w, h: eldaSz.h, npc: "elda" });
     }
   }
   const usedSpots = {};
   for (const r of (world.retired || [])) placeRetiredVillager(r, usedSpots);
+  for (const id of SMITH_FIXTURES) placeSmithFixture(id, usedSpots);
   if (stage >= 1) {
     const bramSz = { w: 0.38 * 1.5, h: 0.78 };
     const bramBody = (props || []).find(p => p.npc === "bram" && !p.stall);
@@ -7474,7 +7622,7 @@ function decorateTownV43() {
       const fb2 = props.find(p => p.x === 29 && p.y === 8);
       if (fa2 && now.facade_a && IMG[now.facade_a]) fa2.role = now.facade_a;
       if (fb2 && now.facade_b && IMG[now.facade_b]) fb2.role = now.facade_b;
-      const fountain2 = props.find(p => p.x === 19 && p.y === 19);
+      const fountain2 = props.find(p => p.fn === "fountain") || props.find(p => p.x === 19 && p.y === 19);
       if (fountain2 && now.fountain && IMG[now.fountain]) fountain2.role = now.fountain;
       const gate2 = props.find(p => p.role === "town_gate" || p.role === "town_gate_banner");
       if (gate2 && now.gate && IMG[now.gate]) gate2.role = now.gate;
@@ -7947,6 +8095,7 @@ function ensureHeroCreateDom() {
 }
 
 /* ---- retired villagers spread around Dawnhollow ---- */
+const ELDA_TILE = { x: 18, y: 19 };
 const VILLAGER_SPOTS = {
   weaponsmith: [27, 9],
   baker: [11, 8],
@@ -7976,12 +8125,14 @@ function villagerArtReady(classId) { return !!(villagerSpriteStem(classId) && vi
 function reservedTownTiles() {
   const set = {};
   const mark = (x, y) => { set[x + "," + y] = true; };
-  [[15, 18], [16, 18], [21, 18], [19, 19], [18, 17], [19, 17], [23, 18], [20, 20], [18, 36], [19, 21], [16, 16], [23, 21], [4, 8], [29, 8], [19, 37], [20, 37],
+  // 2.1 #2: (16,18) is the removed well's tile and stays EMPTY; (15,18) was Elda's old spot (kept reserved so
+  // retired villagers do not shuffle); (18,19) is Elda beside the fountain.
+  [[15, 18], [16, 18], [18, 19], [21, 18], [19, 19], [18, 17], [19, 17], [23, 18], [20, 20], [18, 36], [19, 21], [16, 16], [23, 21], [4, 8], [29, 8], [19, 37], [20, 37],
     [7, 9], [16, 11], [25, 10], [8, 20], [24, 21], [11, 27], [26, 30], [5, 30], [33, 20], [33, 8]
   ].forEach(p => mark(p[0], p[1]));
   (props || []).forEach(p => {
     if (!p) return;
-    if (p.npc === "elda" || p.npc === "bram" || p.npc === "calden" || p.reliquary || p.stall || p.role === "well" || p.role === "town_gate" || p.role === "town_gate_banner") mark(p.x, p.y);
+    if (p.npc === "elda" || p.npc === "bram" || p.npc === "calden" || p.reliquary || p.stall || p.fn === "fountain" || p.role === "town_gate" || p.role === "town_gate_banner") mark(p.x, p.y);
   });
   return set;
 }
@@ -8036,16 +8187,47 @@ function placeRetiredVillager(r, used) {
 function villagerRecord(classId) {
   return ((world && world.retired) || []).find(r => r && r.classId === classId) || null;
 }
+/* 2.1 #3 (W4, Anthony Dec 11): the Forge and the Blade Rack open only when a hero of that trade retires
+   (smith retirements stay purely random). placeRetiredVillager() places the smith's own villager. The only
+   extra case handled here: a retired Armorer from an older save keeps the Forge as its keeper. */
+function fixtureKeeperRecord(classId) {
+  const own = villagerRecord(classId);
+  if (own) return { rec: own, classId: classId };
+  for (const legacy of Object.keys(MERGED_CLASSES)) {
+    if (MERGED_CLASSES[legacy] !== classId) continue;
+    const r = villagerRecord(legacy);
+    if (r) return { rec: r, classId: legacy };
+  }
+  return { rec: null, classId: classId };
+}
+function smithVoice(classId) {
+  const k = fixtureKeeperRecord(classId);
+  if (SMITH_FIXTURES.indexOf(classId) >= 0 && !k.rec) return ""; // W4: a smith counter only exists with its keeper
+  if (k.rec && k.classId !== classId) return RT("shop.voice." + k.classId + ".at_forge");
+  return RT("shop.voice." + classId) || "";
+}
+function placeSmithFixture(classId, used) {
+  if ((props || []).some(p => p.shop === classId && !p.stall && p.role !== "square_stage")) return;
+  const k = fixtureKeeperRecord(classId);
+  if (!k.rec) return; // W4: no keeper, no shop (no stand-in counter)
+  const xy = pickVillagerSpot(classId, used);
+  used[xy[0] + "," + xy[1]] = true;
+  const spr = villagerSpriteStem(k.classId) || villagerSpriteStem(classId);
+  const role = spr || (hasArtStem("lantern_post") ? "lantern_post" : "item_chest");
+  const sz = spr ? VILLAGER_SIZE : { w: 0.55, h: 1.3 };
+  addProp(xy[0], xy[1], role, { block: true, w: sz.w, h: sz.h, shop: classId, npc: classId, villager: !!spr, fixture: true, keeperClass: k.classId });
+}
 function talkVillager(prop) {
   const classId = prop && (prop.shop || prop.npc);
   if (!classId) return false;
-  const rec = villagerRecord(classId);
-  const trade = (typeof classNameOf === "function") ? classNameOf(classId) : classId;
+  const keeper = SMITH_FIXTURES.indexOf(classId) >= 0 ? fixtureKeeperRecord(classId) : { rec: villagerRecord(classId), classId: classId };
+  const rec = keeper.rec;
+  const trade = (typeof classNameOf === "function") ? classNameOf(keeper.classId) : keeper.classId;
   const shop = (typeof shopNameOf === "function") ? shopNameOf(classId) : trade;
   const name = (rec && rec.name) ? rec.name : "Torchbearer";
-  const title = name + ", the " + trade;
-  const greet = (typeof RT === "function" && RT("shop.voice." + classId)) || ("Welcome to " + shop + ".");
-  const port = villagerPortraitStem(classId);
+  const title = rec ? (name + ", the " + trade + (keeper.classId !== classId ? " — " + shop : "")) : shopNameOf(classId);
+  const greet = smithVoice(classId) || ("Welcome to " + shop + ".");
+  const port = villagerPortraitStem(keeper.classId) || villagerPortraitStem(classId);
   const face = rec && rec.portraitId ? normalizeHeroPortrait(rec.portraitId) : null;
   showTalk(title, greet, [
     { label: "Browse " + shop, fn: () => openClassShop(classId) },
@@ -8065,9 +8247,11 @@ function npcFacingHint(x, y) {
   if (p.npc === "bram") return p.stall ? "Bram's stall — Talk (T) to browse" : "Bram at the Gate — Talk (T)";
   if (p.npc === "calden") return "Sister Calden — Talk (T)";
   if (p.shop) {
-    const rec = villagerRecord(p.shop);
-    const trade = (typeof classNameOf === "function") ? classNameOf(p.shop) : (RETIRE_CLASS_NAME[p.shop] || "Shop");
-    if (rec && rec.name) return rec.name + ", the " + trade + " — Talk (T)";
+    const keeper = SMITH_FIXTURES.indexOf(p.shop) >= 0 ? fixtureKeeperRecord(p.shop) : { rec: villagerRecord(p.shop), classId: p.shop };
+    const rec = keeper.rec;
+    const trade = (typeof classNameOf === "function") ? classNameOf(keeper.classId) : (RETIRE_CLASS_NAME[keeper.classId] || "Shop");
+    if (rec && rec.name) return rec.name + ", the " + trade + (keeper.classId !== p.shop ? " (" + shopNameOf(p.shop) + ")" : "") + " — Talk (T)";
+    if (SMITH_FIXTURES.indexOf(p.shop) >= 0) return shopNameOf(p.shop) + " — Talk (T)";
     return trade + " — Talk (T)";
   }
   if (p.reliquary) return "Reliquary — Talk (T) to borrow a relic";
@@ -8079,15 +8263,16 @@ function tryTalk(opts) {
   ensureV43Dom();
   if (mode !== "play" || worldZone !== "town") return false;
   const d = DIR[player.facing], x = player.x + d.x, y = player.y + d.y;
-  const prop = (props || []).find(pr => pr.x === x && pr.y === y) || (opts.fromWell ? blockingPropAt(x, y) : null);
-  const fromWell = opts.fromWell || (prop && prop.role === "well");
-  if (fromWell || (prop && prop.npc === "elda")) return talkElda();
+  const fromFountainBump = !!(opts.fromFountain || opts.fromWell);
+  const prop = (props || []).find(pr => pr.x === x && pr.y === y) || (fromFountainBump ? blockingPropAt(x, y) : null);
+  const fromFountain = fromFountainBump || (prop && prop.fn === "fountain");
+  if (fromFountain || (prop && prop.npc === "elda")) return talkElda();
   if (prop && prop.npc === "bram") return talkBram(prop);
   if (prop && prop.npc === "calden") return talkCalden();
   if (prop && prop.shop) return talkVillager(prop);
   if (prop && prop.reliquary) { openReliquary(); return true; }
   if (prop && prop.stall) { openBramStall(); return true; }
-  if (opts.fromWell) return false;
+  if (fromFountainBump) return false;
   return false;
 }
 
@@ -8158,7 +8343,7 @@ if (typeof window !== "undefined" && window.__AD64) {
     { id:"LS-02", title:"The Lantern Roll", zone:"town", body:"Lantern duty, south road: one lamp per house, lit at dusk. Embers from the pit, as always.", near:"south_gate" },
     { id:"LS-03", title:"Chalk on a Door", zone:"town", body:"Gone to the hills till the grey rain stops. The key is under the step. We are coming back.", near:"east" },
     { id:"LS-04", title:"To Whoever Lights the Hearth", zone:"town", body:"If this house is warm, thank you. Mind the third stair; it creaks. Our kettle is yours.", near:"north" },
-    { id:"LS-05", title:"Well Stone", zone:"town", body:"Elda's well. Drink, rest, and go well.", near:"well" },
+    { id:"LS-05", title:"Fountain Step", zone:"town", body:"Elda's fountain. Drink, rest, and go well.", near:"fountain_step" },
     { id:"LS-06", title:"Mile Post", zone:"overworld", body:"Dawnhollow, one mile. Lanterns lit at dusk.", near:"mile" },
     { id:"LS-07", title:"Pinned to a Dead Tree", zone:"overworld", body:"Grey rain fell and would not settle. The fields are gone. Keep your mouths covered.", near:"ashkar_path" },
     { id:"LS-08", title:"Milestone at the Fork", zone:"overworld", body:"Five roads. Five houses. One country, and every house a neighbor.", near:"fork" },
@@ -8180,7 +8365,7 @@ if (typeof window !== "undefined" && window.__AD64) {
     { id:"LS-24", title:"Brazier Ring", zone:"dungeon", dung:"ashkar", floor:9, body:"Tend the fire. Share the light. Let it rest when the night is done." },
     { id:"LS-25", title:"Goblin Tally", zone:"cave", champ:"goblin", body:"Lanterns took: 12. Pots took: 7. Rubble crown: the slime found it first. Not fair." },
     { id:"LS-26", title:"Cult Mark", zone:"cave", champ:"acolyte", body:"The ash is forever. The town is gone. Someone scratched under it: Not yet." },
-    { id:"LS-27", title:"Herb Wrap", zone:"cave", body:"Found a green shoot in the ash. Wrapped it to plant by the well. Something still grows." }
+    { id:"LS-27", title:"Herb Wrap", zone:"cave", body:"Found a green shoot in the ash. Wrapped it for the fountain. Something still grows." }
   ];
 
   const DROWNED_NAMES = ["Still Nave", "Flooded Chapel", "Lantern Choir", "Mossed Transept", "Quiet Font", "Sunken Aisle"];
@@ -9089,8 +9274,11 @@ if (typeof window !== "undefined" && window.__AD64) {
     _enterTown(opts);
     // town scraps as props near landmarks
     const spots = {
-      fountain: { x: 16, y: 18 },
-      well: { x: 16, y: 18 },
+      // 2.1 #2: both fountain scraps anchor beside the fountain (19,19): LS-01 on its north rim, LS-05 on its
+      // east step. Neither uses the removed well's tile (16,18), and neither sits on Elda (18,19).
+      fountain: { x: 19, y: 18 },
+      fountain_step: { x: 20, y: 19 },
+      well: { x: 20, y: 19 },
       south_gate: { x: 19, y: MH - 5 },
       east: { x: 24, y: 18 },
       north: { x: 19, y: 16 }
@@ -10667,21 +10855,45 @@ if (typeof window !== "undefined" && window.__AD64) {
     return prefix + " " + ch.map(d => statTitle(d.k) + " " + fmtStat(d.k, d.from) + " → " + fmtStat(d.k, d.to)).join(", ") + ".";
   }
 
-  function repairTarget() {
-    const candidates = [];
-    if (player.equip) for (const s of SLOTS) if (player.equip[s] && !player.equip[s].relic && player.equip[s].stats) candidates.push(player.equip[s]);
-    const pack = (player.inv || []).find(x => x && !x.relic && x.stats && (x.kind === "weapon" || (typeof SLOTS !== "undefined" && SLOTS.indexOf(x.kind) >= 0)));
-    if (pack) candidates.push(pack);
-    return candidates[0] || null;
+  // 2.1 #3: the Forge re-rolls armor / shield / ring / amulet, the Blade Rack re-rolls weapons. `kind` is
+  // "armor" (Forge) or "weapon" (Blade Rack); no kind keeps the old any-slot pick for QA hooks only.
+  function repairKinds(kind) {
+    if (kind === "weapon") return (typeof BLADE_RACK_KINDS !== "undefined") ? BLADE_RACK_KINDS : ["weapon"];
+    if (kind === "armor") return (typeof FORGE_KINDS !== "undefined") ? FORGE_KINDS : ["armor", "shield", "ring", "amulet"];
+    return SLOTS;
+  }
+  function repairCandidates(kind) {
+    const ok = repairKinds(kind);
+    const out = [];
+    if (player.equip) for (const s of SLOTS) { const it = player.equip[s]; if (it && !it.relic && it.stats && ok.indexOf(it.kind) >= 0) out.push(it); }
+    for (const x of (player.inv || [])) if (x && !x.relic && x.stats && ok.indexOf(x.kind) >= 0 && out.indexOf(x) < 0) out.push(x);
+    return out;
+  }
+  function repairTarget(kind) {
+    if (!kind) {
+      const candidates = [];
+      if (player.equip) for (const s of SLOTS) if (player.equip[s] && !player.equip[s].relic && player.equip[s].stats) candidates.push(player.equip[s]);
+      const pack = (player.inv || []).find(x => x && !x.relic && x.stats && (x.kind === "weapon" || (typeof SLOTS !== "undefined" && SLOTS.indexOf(x.kind) >= 0)));
+      if (pack) candidates.push(pack);
+      return candidates[0] || null;
+    }
+    return repairCandidates(kind)[0] || null;
+  }
+  function noRepairMsg(kind) {
+    if (kind === "weapon") return "You have no non-relic weapon to tend.";
+    if (kind === "armor") return "You have no armor, shield, ring, or amulet to tend.";
+    return "You have no non-relic gear to tend.";
   }
   function relicTarget() {
     if (player.equip && player.equip.weapon && player.equip.weapon.relic) return player.equip.weapon;
     return (player.inv || []).find(x => x && x.relic) || null;
   }
 
-  function planRepair() {
-    const it = repairTarget();
-    if (!it) return { error: "You have no non-relic gear to tend." };
+  function planRepair(target, kind) {
+    if (typeof target === "string") { kind = target; target = null; }
+    const it = target || repairTarget(kind);
+    if (!it) return { error: noRepairMsg(kind) };
+    if (kind && repairKinds(kind).indexOf(it.kind) < 0) return { error: noRepairMsg(kind) };
     const parsed = parseAffixes(it);
     if (parsed.pre) parsed.pre.v = inferAffixValue(it, parsed.pre);
     if (parsed.suf) parsed.suf.v = inferAffixValue(it, parsed.suf);
@@ -10712,6 +10924,7 @@ if (typeof window !== "undefined" && window.__AD64) {
     const shownNew = plus ? withPlus(newName) : newName;
     return {
       kind: "repair",
+      shop: kind === "weapon" ? "weaponsmith" : "blacksmith",
       it: it,
       oldName: oldName,
       newName: shownNew,
@@ -10728,8 +10941,8 @@ if (typeof window !== "undefined" && window.__AD64) {
     };
   }
   function planRelicCare(stat) {
-    if ((world.rebuildStage || 0) < 4 || !(classRetired("blacksmith") || classRetired("weaponsmith"))) {
-      return { error: "The forge is not yet ready for relic care." };
+    if ((world.rebuildStage || 0) < 4 || !(classRetired("blacksmith") || classRetired("weaponsmith") || classRetired("armorer"))) { // 2.1 #3: either smith (a legacy Armorer keeps the Forge)
+      return { error: "The Forge is not yet ready for relic care." };
     }
     const it = relicTarget();
     if (!it) return { error: "You have no relic to tend." };
@@ -10963,7 +11176,7 @@ if (typeof window !== "undefined" && window.__AD64) {
     if (!box) return;
     const it = plan.it;
     const name = done ? plan.newName : plan.oldName;
-    const meta = rarityLabel(it) + (done && plan.kind === "care" ? " · Cared for at the Blade Rack" : (done && plan.kind === "repair" ? " · Tended at the Forge" : (done && (plan.kind === "fit" || plan.kind === "strap") ? " · Fitted at the Armorer" : "")));
+    const meta = rarityLabel(it) + (done && plan.kind === "care" ? (plan.shop === "blacksmith" ? " · Renewed at the Forge" : " · Renewed at the Blade Rack") : (done && plan.kind === "repair" ? (plan.shop === "weaponsmith" ? " · Tended at the Blade Rack" : " · Tended at the Forge") : (done && (plan.kind === "fit" || plan.kind === "strap") ? " · Fitted at the Forge" : "")));
     const src = icoSrc(it);
     box.innerHTML =
       '<div id="shop-upgrade">' +
@@ -11012,18 +11225,56 @@ if (typeof window !== "undefined" && window.__AD64) {
     _pending = { plan: pend.plan, cost: 0, done: true };
   }
 
-  shopRepair = function () { return beginUpgrade(planRepair(), priceCeil(25 + 15 * tBosses(), "cons")); };
-  shopRelicCare = function (stat) { return beginUpgrade(planRelicCare(stat), priceCeil(120 + 40 * tBosses(), "perm")); };
+  // 2.1 #3: slot picker — the player chooses which piece to re-roll (one candidate goes straight to the card).
+  function showRepairPicker(list, kind, cost) {
+    ensureCss();
+    const ov = $("ov-shop");
+    if (ov) ov.classList.add("upg-open");
+    const box = $("shop-choices");
+    if (!box) return;
+    box.innerHTML = "";
+    const head = document.createElement("div");
+    head.className = "shop-sell-note";
+    head.id = "shop-repair-pick-note";
+    head.textContent = kind === "weapon" ? "Choose a weapon to re-roll." : "Choose armor, a shield, a ring, or an amulet to re-roll.";
+    box.appendChild(head);
+    list.forEach(it => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn repair-pick";
+      if (it.uid) b.dataset.uid = it.uid;
+      b.textContent = (it.name || "Item") + " — " + rarityLabel(it);
+      b.addEventListener("click", () => beginUpgrade(planRepair(it, kind), cost));
+      box.appendChild(b);
+    });
+    const back = document.createElement("button");
+    back.type = "button"; back.className = "btn"; back.id = "b-repair-back"; back.textContent = "Back";
+    back.addEventListener("click", () => { _pending = null; if (typeof openRefreshShop === "function") openRefreshShop(); });
+    box.appendChild(back);
+    if (typeof padFocusTo === "function") padFocusTo(box.querySelector("button"));
+  }
+  shopRepair = function (kind) {
+    const cost = priceCeil(25 + 15 * tBosses(), "cons");
+    if (!kind) return beginUpgrade(planRepair(), cost);
+    const list = repairCandidates(kind);
+    if (!list.length) { msg(noRepairMsg(kind), "#c8d0e8"); return false; }
+    if (list.length === 1) return beginUpgrade(planRepair(list[0], kind), cost);
+    showRepairPicker(list, kind, cost);
+    return false;
+  };
+  shopRelicCare = function (stat) { const pl = planRelicCare(stat); if (pl && !pl.error) pl.shop = (_smithShop === "blacksmith" || _smithShop === "armorer") ? "blacksmith" : "weaponsmith"; return beginUpgrade(pl, priceCeil(120 + 40 * tBosses(), "perm")); };
   shopSharpen = function () { return beginUpgrade(planSharpen(), priceCeil(30 + 12 * tBosses(), "cons")); };
   shopArmorFit = function () { return beginUpgrade(planArmorFit(), priceCeil(80 + 30 * tBosses(), "perm")); };
   shopShieldStrap = function () { return beginUpgrade(planShieldStrap(), priceCeil(60 + 24 * tBosses(), "perm")); };
 
+  let _smithShop = null; // 2.1 #3: which smith's counter is open (for relic care card text)
   const _openClassShopV50 = openClassShop;
   openClassShop = function (classId) {
     migrateUpgradeNames();
     const ov = $("ov-shop");
     if (ov) ov.classList.remove("upg-open");
     _pending = null;
+    _smithShop = classId;
     _openClassShopV50(classId);
     decorateSmithShop(classId);
     if ((classId === "blacksmith" || classId === "weaponsmith" || classId === "armorer") && typeof SFX !== "undefined" && SFX.ensureKey) SFX.ensureKey("anvil_2");
@@ -11038,11 +11289,11 @@ if (typeof window !== "undefined" && window.__AD64) {
         if (re.test(b.textContent || "")) { b.disabled = true; if (label) b.textContent = label; }
       });
     };
-    if (classId === "weaponsmith") {
+    if (classId === "weaponsmith" || classId === "blacksmith" || classId === "armorer") { // relic care at either smith
       const it = relicTarget();
       if (it && it.careUsed) disable(/Relic care/i, "Relic care is done for this blade");
     }
-    if (classId === "armorer") {
+    if (classId === "blacksmith" || classId === "armorer") { // 2.1 #3: fit / strap live at the Forge
       const ar = player.equip && player.equip.armor;
       const sh = player.equip && player.equip.shield;
       if (ar && ar.fitUsed) disable(/Armor fit/i, "Armor fit is done for this piece");
@@ -11151,7 +11402,7 @@ if (typeof window !== "undefined" && window.__AD64) {
   window.playHammerMoment = playHammerMoment;
   if (typeof window !== "undefined" && window.__AD64) {
     Object.assign(window.__AD64, {
-      planRepair, planRelicCare, planSharpen, planArmorFit, planShieldStrap,
+      planRepair, planRelicCare, planSharpen, planArmorFit, planShieldStrap, repairCandidates,
       migrateUpgradeNames,
       upgradePending: () => _pending,
       confirmUpgrade,
