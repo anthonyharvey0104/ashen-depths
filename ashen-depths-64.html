@@ -277,7 +277,7 @@ h2{font-size:26px;color:#ffd890;margin-bottom:6px;letter-spacing:2px}
  * broken downloads and copies hosted on other websites. */
 (function () {
   "use strict";
-  var I = {"v": 1, "version": "2.0.1", "code": "70bbf6ed7cc230d7905fa02dfc947602f2656d178d20262d8299e36e041d6798", "three": "c4dec6cb46318fdf17c20c08553bb98df2a41c8fb619375884a2edb5fcf7c3eb", "manifest": "64607542fececfa1e1a24cc18fce31d5fd92f3c4a7f4a6237e63db0d8f59fe21"};
+  var I = {"v": 1, "version": "2.0.2", "code": "a7840cf0a8c4510a4f936314a3a02e4cd10a7af22708b9e7b70063ef859f5699", "three": "c4dec6cb46318fdf17c20c08553bb98df2a41c8fb619375884a2edb5fcf7c3eb", "manifest": "64607542fececfa1e1a24cc18fce31d5fd92f3c4a7f4a6237e63db0d8f59fe21"};
   var OFFICIAL = "https://anthonyharvey0104.github.io/ashen-depths/";
   var RETRY_KEY = "ashenDepths64.guardRetry"; // sessionStorage only; never touches saves
   var RELOAD_KEY = "ashenDepths64.guardReload"; // one automatic page reload per session for a stale page
@@ -636,7 +636,7 @@ const SAVE_KEY = "ashenDepths64.save.v1";
 const SAVE_KEY_V2 = "ashenDepths64.save.v2";
 const SAVE_KEY_V3 = "ashenDepths64.save.v3";
 const SAVE_KEY_V1_BAK = "ashenDepths64.save.v1.bak";
-const GAME_VERSION = "2.0.1";
+const GAME_VERSION = "2.0.2";
 // WASD_STRAFE is flipped by 64/build.py: false for web/Android (A/D turn, Q/E strafe),
 // true for Windows (--layout windows: A/D strafe, Q/E turn, version 3.3).
 const WASD_STRAFE = false;
@@ -1645,10 +1645,50 @@ function plainSave(o) {
     const typ = typeof v;
     if (typ === "function") continue;
     if (typ === "object" && (v.isMesh || v.isObject3D || v.isMaterial || v.uuid && v.matrixWorld)) continue;
-    if (k === "mesh" || k === "aura" || k === "glow" || k === "flame" || k === "def") continue;
+    if (k === "mesh" || k === "aura" || k === "glow" || k === "flame") continue;
+    // 2.0.2: `def` was skipped outright because portals carry a whole dungeon-definition object under `def`
+    // (addPortal(..., { def: d })). Monsters and item stats keep a plain number there, so keep numbers and
+    // still skip any non-numeric `def`. Skipping it dropped every saved monster's defense (the 2.0.1 NaN-HP bug).
+    if (k === "def" && typ !== "number") continue;
     out[k] = (typ === "object") ? plainSave(v) : v;
   }
   return out;
+}
+/* ---- 2.0.2: NaN-HP guards and repair ---- */
+function finiteOr(v, d) { return (typeof v === "number" && isFinite(v)) ? v : d; }
+// Defense a stored monster should have had: its template def plus the same floor / elite scaling spawnMonster used.
+function monsterDefFallback(rec, fl0) {
+  let d = 0;
+  try {
+    const t = rec && rec.type != null ? MONSTERS[rec.type] : null;
+    if (t) {
+      d = finiteOr(t.def, 0);
+      const fl = Math.max(1, (fl0 != null ? fl0 : (typeof depth === "function" ? depth() : 1)) | 0);
+      d += Math.floor(Math.max(0, fl - 1) / 2.5);
+      if (rec.elite || (rec.isBoss && !rec.storyBoss)) d += 2;
+    } else if (rec && rec.storyBoss) {
+      const fl = Math.max(1, (fl0 != null ? fl0 : (typeof depth === "function" ? depth() : 1)) | 0);
+      d = 1 + Math.floor(fl / 3);
+    }
+  } catch (e) { d = 0; }
+  return finiteOr(d, 0);
+}
+// Repairs one stored / restored monster record in place (2.0.1 snapshots lost `def`; broken saves hold NaN / null HP).
+function repairMonsterRec(rec, fl) {
+  if (!rec || typeof rec !== "object") return rec;
+  const tpl = rec.type != null ? MONSTERS[rec.type] : null;
+  if (!(typeof rec.def === "number" && isFinite(rec.def))) rec.def = monsterDefFallback(rec, fl);
+  if (!(typeof rec.atk === "number" && isFinite(rec.atk))) rec.atk = tpl ? finiteOr(tpl.atk, 1) : 1;
+  if (!(typeof rec.maxHp === "number" && isFinite(rec.maxHp) && rec.maxHp > 0)) {
+    rec.maxHp = (typeof rec.hp === "number" && isFinite(rec.hp) && rec.hp > 0) ? rec.hp : (tpl ? Math.max(1, finiteOr(tpl.hp, 1)) : 1);
+  }
+  if (!(typeof rec.hp === "number" && isFinite(rec.hp))) rec.hp = rec.maxHp;
+  rec.hp = clamp(rec.hp, 1, rec.maxHp);
+  return rec;
+}
+function repairFloorSnap(snap, fl) {
+  if (snap && Array.isArray(snap.monsters)) for (const rec of snap.monsters) repairMonsterRec(rec, fl);
+  return snap;
 }
 function snapshotDungeonFloor() {
   if (worldZone !== "dungeon" || !tiles) return null;
@@ -1720,6 +1760,7 @@ function restoreDungeonFloor(snap) {
   }
   for (const pr of (snap.props || [])) addProp(pr.x, pr.y, pr.role, { block: pr.block, w: pr.w, h: pr.h, decal: pr.decal });
   for (const rec of (snap.monsters || [])) {
+    repairMonsterRec(rec); // 2.0.2: backfill `def` and fix NaN / null HP in floors stored by 2.0.1
     if (rec.isBoss) {
       const b = Object.assign({}, rec, { rx: rec.x, ry: rec.y, alive: true, flash: 0, bob: 0, teleCd: rec.teleCd || 0 });
       b.mesh = makeSprite(b.spr || (b.storyBoss ? "boss_morgana" : "miniboss_bone_knight"), null, b.scale || 1.4, {});
@@ -3054,7 +3095,9 @@ function applyPlayer(p) {
     player.inv = items.slice(0, CAP);
     pendingInvDrop = Math.max(0, items.length - player.inv.length);
   }
-  player.hp = clamp(player.hp, 1, maxHp());
+  // 2.0.2: a save with NaN / null / missing player HP (2.0.1 NaN-HP bug) is repaired to full HP instead of staying broken.
+  const _mh = finiteOr(maxHp(), 1);
+  player.hp = (typeof p.hp === "number" && isFinite(p.hp)) ? clamp(player.hp, 1, _mh) : _mh;
 }
 function applySave(d) {
   applyPlayer(d.p);
@@ -3093,6 +3136,15 @@ function applySave(d) {
       st.deepest = Math.max(st.deepest || 1, floorNum);
     }
   }
+  // 2.0.2: repair floors stored by 2.0.1 (missing monster def, NaN / null monster HP) as the save loads.
+  try {
+    const baseOf = (r) => finiteOr(r && r.baseTier, 1);
+    if (worldZone === "dungeon" && dungeonRun && d.dungeonFloor) repairFloorSnap(d.dungeonFloor, baseOf(dungeonRun) + floorNum - 1);
+    for (const k of Object.keys(world.activeRuns)) {
+      const r = world.activeRuns[k];
+      for (const f of Object.keys(r.floorSnaps || {})) repairFloorSnap(r.floorSnaps[f], baseOf(r) + (Number(f) || 1) - 1);
+    }
+  } catch (e) { }
   if (typeof applyRetirementWorld === "function") applyRetirementWorld(d);
   return floorNum;
 }
@@ -3384,18 +3436,22 @@ const P_ENT = { isPlayer: true, get x() { return player.x; }, get y() { return p
 function dealDamage(att, def, opts) {
   opts = opts || {};
   const S = stats();
-  let atk = att.isPlayer ? S.atk : att.atk, dfn = def.isPlayer ? S.def : def.def;
-  if (att.isPlayer) { dfn = Math.max(0, dfn - S.crush); if (S.effect === "pierce") dfn = Math.floor(dfn * 0.25); }
+  // 2.0.2: a missing / non-finite attack or defense counts as 0 (never NaN) and a broken HP is repaired before the hit.
+  let atk = finiteOr(att.isPlayer ? S.atk : att.atk, 0), dfn = finiteOr(def.isPlayer ? S.def : def.def, 0);
+  if (!isFinite(def.hp)) def.hp = def.isPlayer ? maxHp() : Math.max(1, finiteOr(def.maxHp, 1));
+  if (att.isPlayer) { dfn = Math.max(0, dfn - finiteOr(S.crush, 0)); if (S.effect === "pierce") dfn = Math.floor(dfn * 0.25); }
   if (opts.pierce) dfn = Math.floor(dfn * 0.25);
   if (opts.power) atk = Math.floor(atk * opts.power);
   if (def.isPlayer && S.block && Math.random() * 100 < S.block) { addFloat(player.x + 0.5, player.y + 0.5, "BLOCK", "#a0c8ff", 0.4); SFX.bump(); msg("Your shield turns the blow.", "#a0c8ff"); return 0; }
   let dmg, crit = false;
-  const raw = atk - dfn + randi(-1, 1);
+  const raw = finiteOr(atk - dfn + randi(-1, 1), 1);
   if (att.isPlayer) dmg = Math.max(1, raw);
   else dmg = Math.max(Math.max(1, Math.ceil(atk * 0.28)), raw);
   const cc = att.isPlayer ? S.crit / 100 : 0.08;
   if (Math.random() < cc) { dmg = Math.floor(dmg * 1.75) + 1; crit = true; }
+  dmg = finiteOr(dmg, 1);
   def.hp -= dmg;
+  if (!isFinite(def.hp)) def.hp = 0;
   if (def.isPlayer) {
     shake(crit ? 9 : 6, 280); SFX.hurt();
     if (typeof fxEnabled !== "function" || fxEnabled("hitFlash")) redFlash = 1;
@@ -3411,7 +3467,7 @@ function dealDamage(att, def, opts) {
   }
   if (att.isPlayer && def.hp > 0) onHitEffects(def, dmg, S);
   else if (att.isPlayer && S.steal) heal(Math.max(1, Math.floor(dmg * S.steal / 100)), true);
-  if (opts.drain) { const h = Math.max(1, Math.floor(dmg * 0.5)); att.hp = Math.min(att.maxHp, att.hp + h); addFloat(att.x + 0.5, att.y + 0.5, "+" + h, "#ff8080", 1.4); SFX.drain(); }
+  if (opts.drain) { const h = Math.max(1, Math.floor(dmg * 0.5)); att.hp = finiteOr(Math.min(att.maxHp, finiteOr(att.hp, 0) + h), finiteOr(att.maxHp, 1)); addFloat(att.x + 0.5, att.y + 0.5, "+" + h, "#ff8080", 1.4); SFX.drain(); }
   if (def.isPlayer && !att.isPlayer && dmg > 0) tryInflict(att, dmg);
   if (def.hp <= 0) { def.hp = 0; killEnt(def, att); }
   return dmg;
@@ -3423,7 +3479,7 @@ function tryInflict(att, dmg) {
   if (att.inflict === "poison") { player.poison = Math.max(player.poison || 0, att.elite ? 4 : 3); addFloat(player.x + 0.5, player.y + 0.5, "PSN", "#80e070", 0.4); msg("Venom burns in the wound!", "#80e070"); }
   else if (att.inflict === "bleed") { player.bleed = Math.max(player.bleed || 0, att.elite ? 4 : 3); addFloat(player.x + 0.5, player.y + 0.5, "BLD", "#e05050", 0.4); msg("You're bleeding!", "#e05050"); }
 }
-function heal(n, quiet) { const mh = maxHp(); const before = player.hp; player.hp = Math.min(mh, player.hp + n); if (player.hp > before && !quiet) addFloat(player.x + 0.5, player.y + 0.5, "+" + (player.hp - before), "#80ff90", 0.4, "heal"); }
+function heal(n, quiet) { const mh = finiteOr(maxHp(), 1); const before = finiteOr(player.hp, 0); player.hp = Math.min(mh, before + finiteOr(n, 0)); if (player.hp > before && !quiet) addFloat(player.x + 0.5, player.y + 0.5, "+" + (player.hp - before), "#80ff90", 0.4, "heal"); }
 function onHitEffects(m, dmg, S) {
   if (S.steal) heal(Math.max(1, Math.floor(dmg * S.steal / 100)), true);
   if (S.effect === "lifesteal") { const h = Math.max(1, Math.floor(dmg * 0.35)); heal(h); }
@@ -3527,7 +3583,7 @@ function tickPlayerDots() {
   for (const d of dots) {
     if ((player[d.k] || 0) > 0) {
       player[d.k]--;
-      player.hp -= d.d;
+      player.hp = finiteOr(player.hp, finiteOr(maxHp(), 1)) - finiteOr(d.d, 0);
       addFloat(player.x + 0.5, player.y + 0.5, "-" + d.d, d.c, 0.35);
       if (player.hp <= 0) { player.hp = 0; onPlayerDeath(); return true; }
     }
