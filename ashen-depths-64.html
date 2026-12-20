@@ -32,6 +32,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:#05040a;position:fix
 #btn-inv{border-color:#c0a040!important;color:#ffe090!important}
 .ov{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(4,3,10,.62);padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom))}
 .ov.show{display:flex}
+/* 2.1.2: the Pause menu scrolls vertically on small / touch screens */
+#ov-pause{overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;align-items:flex-start;padding:calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
+#ov-pause .panel{margin:auto;max-height:none;touch-action:pan-y}
+#ov-pause .panel .btn{touch-action:pan-y}
 .panel{background:linear-gradient(#1c1630f0,#0e0a1cf2);border:2px solid #7a64b0;border-radius:14px;box-shadow:0 0 0 2px #000,0 10px 50px #000c;padding:18px 20px;max-width:560px;width:100%;text-align:center}
 .logo{font-size:44px;font-weight:900;letter-spacing:3px;background:linear-gradient(#fff2b0,#ff9a30 55%,#a02810);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 #2a0a04) drop-shadow(0 0 18px #ff702a66);line-height:1.05}
 .logo small{display:block;font-size:30px;letter-spacing:2px;margin-top:2px}
@@ -137,6 +141,34 @@ h2{font-size:26px;color:#ffd890;margin-bottom:6px;letter-spacing:2px}
 #gallery-save-fallback .gsf-line{color:#ffd890;font-size:14px;line-height:1.35;text-align:center;max-width:560px}
 #gallery-save-fallback button{min-width:44px;min-height:44px;padding:8px 16px;border-radius:10px;border:2px solid #8a74c0;background:linear-gradient(#3a2e60,#221a3c);color:#fff0c8;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer}
 @media (max-width:640px){.gal-grid{grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px}.gal-thumb span{font-size:10px;padding:4px}}
+/* 2.1.2: phone landscape Inventory. Short, wide screens used the stacked phone layout, so the six
+   equipment slots (Weapon, Bow, ...) filled the whole height and the pack sat below the fold; selecting a
+   pack item scrolled Weapon/Bow out of view. Landscape phones now use two columns: compact equipment
+   slots + stats on the left, pack + details + actions on the right, all visible without scrolling. */
+@media (orientation:landscape) and (max-height:500px) and (min-width:560px){
+#inv .panel{display:flex;flex-direction:column;overflow:hidden;max-height:100%;height:100%;padding:6px 10px;max-width:none}
+#inv-top{position:static;flex:0 0 auto;margin-bottom:4px;padding:0}
+#inv-top h2{font-size:17px}
+#inv-top .btn{padding:5px 12px}
+#inv-body{display:flex;flex-direction:row;gap:8px;flex:1 1 auto;min-height:0}
+#inv-left{width:33%;flex:0 0 33%;margin-bottom:0;gap:4px;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+#slots{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
+#inv .slot{min-height:32px;padding:1px 6px;gap:6px;min-width:0}
+#inv .slot .lbl{width:auto;min-width:40px;font-size:9px;letter-spacing:.5px}
+#inv .slot .ico{width:26px;height:26px}
+#inv .slot .nm{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#inv .slot .nm small{display:none}
+#stats{font-size:10.5px;padding:3px 6px;line-height:1.35}
+#inv-right{flex:1 1 auto;min-height:0;min-width:0;display:flex;flex-direction:column}
+#bag{flex:1 1 auto;min-height:48px;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+#bag .bagitem{min-height:36px;padding:2px 6px;min-width:0}
+#bag .ico{width:26px;height:26px}
+#bag .bagitem .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bag .bagitem .nm small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#detail{flex:0 1 auto;margin-top:4px;padding:4px 6px;min-height:0;max-height:38%;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;font-size:11.5px;line-height:1.35}
+#inv-actions{position:static;flex:0 0 auto;margin-top:4px;padding:0}
+#inv-actions .btn{padding:5px 12px}
+}
 </style>
 <!-- ashen-pwa:head -->
 <link rel="manifest" href="./manifest.webmanifest">
@@ -279,7 +311,7 @@ h2{font-size:26px;color:#ffd890;margin-bottom:6px;letter-spacing:2px}
  * broken downloads and copies hosted on other websites. */
 (function () {
   "use strict";
-  var I = {"v": 1, "version": "2.1.1", "code": "33fb78af81dab8d5cf80371fc9ec18c80c710ee666b9592ac20ce34e972a46a5", "three": "c4dec6cb46318fdf17c20c08553bb98df2a41c8fb619375884a2edb5fcf7c3eb", "manifest": "5a9bd5d2b930bd1005d9713ef04691751b726f8b6dd99653fa2abcbca3364915"};
+  var I = {"v": 1, "version": "2.1.2", "code": "de061724ef538fdcaf6c6641e3ab4f691fa2e5fcf7da2b58cc1a4aa44f308cd7", "three": "c4dec6cb46318fdf17c20c08553bb98df2a41c8fb619375884a2edb5fcf7c3eb", "manifest": "5a9bd5d2b930bd1005d9713ef04691751b726f8b6dd99653fa2abcbca3364915"};
   var OFFICIAL = "https://anthonyharvey0104.github.io/ashen-depths/";
   var RETRY_KEY = "ashenDepths64.guardRetry"; // sessionStorage only; never touches saves
   var RELOAD_KEY = "ashenDepths64.guardReload"; // one automatic page reload per session for a stale page
@@ -638,7 +670,7 @@ const SAVE_KEY = "ashenDepths64.save.v1";
 const SAVE_KEY_V2 = "ashenDepths64.save.v2";
 const SAVE_KEY_V3 = "ashenDepths64.save.v3";
 const SAVE_KEY_V1_BAK = "ashenDepths64.save.v1.bak";
-const GAME_VERSION = "2.1.1";
+const GAME_VERSION = "2.1.2";
 // WASD_STRAFE is flipped by 64/build.py: false for web/Android (A/D turn, Q/E strafe),
 // true for Windows (--layout windows: A/D strafe, Q/E turn, version 3.3).
 const WASD_STRAFE = false;
@@ -1795,6 +1827,7 @@ function restoreDungeonFloor(snap) {
   if (typeof applyFloorExtras === "function") {
     try { applyFloorExtras(snap); } catch (e) { }
   }
+  if (worldZone === "dungeon") unstickBlockingChests(); // 2.1.2: floors stored by older versions may hold a chest in a walkway
   if (player) {
     if (startPos) { player.x = startPos.x; player.y = startPos.y; }
     snapCam();
@@ -2912,12 +2945,12 @@ let weaponAnim = { t: 0, dur: 300, active: false };
 let sealMesh = null, stairsGlow = null, bossLightCol = [1, 1, 1];
 const INV_MAX = 24;
 let pendingInvDrop = 0;
-const SLOTS = ["weapon", "armor", "shield", "ring", "amulet"];
-const SLOT_LABEL = { weapon: "Weapon", armor: "Armor", shield: "Shield", ring: "Ring", amulet: "Amulet" };
+const SLOTS = ["weapon", "bow", "armor", "shield", "ring", "amulet"]; // 2.1.2: permanent Bow slot
+const SLOT_LABEL = { weapon: "Weapon", bow: "Bow", armor: "Armor", shield: "Shield", ring: "Ring", amulet: "Amulet" };
 
 function newPlayer() {
   const p = { x: 0, y: 0, facing: 0, hp: 34, baseMaxHp: 34, baseAtk: 4, baseDef: 1, level: 1, xp: 0, gold: 0,
-    equip: { weapon: startingWeapon(), armor: null, shield: null, ring: null, amulet: null },
+    equip: { weapon: startingWeapon(), bow: null, armor: null, shield: null, ring: null, amulet: null },
     inv: [makePotion("heal", 2)], alive: true, burn: 0, poison: 0, bleed: 0, skip: 0, kills: 0, deaths: 0, bestFloor: 1, revealed: false };
   if (typeof assignHeroRetirement === "function") assignHeroRetirement(p);
   return p;
@@ -2926,6 +2959,7 @@ function stats() {
   const s = { atk: player.baseAtk + Math.floor(player.level / 2), def: player.baseDef + Math.floor(player.level / 3), maxHp: player.baseMaxHp, crit: 5, steal: 0, burn: 0, frost: 0, gold: 0, block: 0, reach: 1, ranged: false, crush: 0, effect: null };
   for (const k of SLOTS) {
     const it = player.equip[k]; if (!it) continue;
+    if (k === "bow") continue; // 2.1.2: the Bow slot's stats count only on bow shots (see bowStats)
     for (const st in it.stats) { if (st === "hp") s.maxHp += it.stats[st]; else s[st] = (s[st] || 0) + it.stats[st]; }
     if (k === "weapon") { const B = WEAPON_BASES[it.base]; if (B) { s.reach = B.reach || 1; s.ranged = !!B.ranged; s.crush = B.crush || 0; } if (it.effect) s.effect = it.effect; }
   }
@@ -2940,7 +2974,8 @@ function itemScore(it) { // rough comparable power for "better" hints
   if (!it) return 0; const s = it.stats || {};
   return (s.atk || 0) * 3 + (s.def || 0) * 3 + (s.hp || 0) * 0.6 + (s.crit || 0) * 0.5 + (s.steal || 0) * 0.6 + (s.burn || 0) * 0.3 + (s.frost || 0) * 0.35 + (s.block || 0) * 0.5 + (s.gold || 0) * 0.1 + (it.effect ? 6 : 0);
 }
-function slotOf(it) { return SLOTS.includes(it.kind) ? it.kind : null; }
+function isBowItem(it) { return !!(it && it.kind === "weapon" && (it.base === "bow" || it.icon === "item_bow")); }
+function slotOf(it) { if (!it) return null; if (isBowItem(it)) return "bow"; return SLOTS.includes(it.kind) ? it.kind : null; } // 2.1.2: bows go to the Bow slot
 function addToInv(it, opts) {
   opts = opts || {};
   if (it.qty) { const st = player.inv.find(o => o.kind === it.kind && o.sub === it.sub); if (st) { st.qty += it.qty; return true; } }
@@ -2961,6 +2996,7 @@ function equipItem(it) {
 function unequip(slot) {
   const it = player.equip[slot]; if (!it) return;
   if (slot === "weapon") { msg("You keep a weapon in hand.", "#c0b8a0"); return; }
+  if (slot === "bow") { msg("You keep your bow ready.", "#c0b8a0"); return; } // 2.1.2: swap in another bow instead
   if (player.inv.length >= INV_MAX) { msg("Your pack is full.", "#c0b8a0"); return; }
   player.equip[slot] = null; player.inv.push(it); SFX.equip();
   const mh = maxHp(); if (player.hp > mh) player.hp = mh;
@@ -3102,10 +3138,39 @@ function applyPlayer(p) {
     player.inv = items.slice(0, CAP);
     pendingInvDrop = Math.max(0, items.length - player.inv.length);
   }
+  migrateBowSlot(!(p.equip && typeof p.equip === "object" && "bow" in p.equip)); // 2.1.2 (after the pack is restored)
   // 2.0.2: a save with NaN / null / missing player HP (2.0.1 NaN-HP bug) is repaired to full HP instead of staying broken.
   const _mh = finiteOr(maxHp(), 1);
   player.hp = (typeof p.hp === "number" && isFinite(p.hp)) ? clamp(player.hp, 1, _mh) : _mh;
 }
+/* ---- 2.1.2 permanent Bow slot: save migration ----
+   Bows used to share the Weapon slot. On load:
+   - a bow in the Weapon slot moves to the Bow slot (or to the pack if the Bow slot already holds a bow);
+     the Weapon slot then takes the best non-bow weapon from the pack, else the Rusty Sword.
+   - a non-bow sitting in the Bow slot (hand-edited save) goes to the pack.
+   - pre-2.1.2 saves (no equip.bow key) that carry a bow in the pack get their best pack bow into the empty Bow slot.
+   Nothing is deleted: anything displaced goes to the pack (overflow allowed). */
+function migrateBowSlot(oldFormat) {
+  if (!player || !player.equip) return;
+  const eq = player.equip;
+  if (eq.bow === undefined) eq.bow = null;
+  if (!Array.isArray(player.inv)) player.inv = [];
+  const stash = it => { player.inv.push(it); };
+  if (eq.bow && !isBowItem(eq.bow)) { const stray = eq.bow; eq.bow = null; stash(stray); }
+  if (isBowItem(eq.weapon)) {
+    const bow = eq.weapon;
+    if (!eq.bow) eq.bow = bow; else stash(bow);
+    let bi = -1;
+    player.inv.forEach((it, i) => { if (it && it.kind === "weapon" && !isBowItem(it) && (bi < 0 || itemScore(it) > itemScore(player.inv[bi]))) bi = i; });
+    if (bi >= 0) eq.weapon = player.inv.splice(bi, 1)[0]; else eq.weapon = startingWeapon();
+  }
+  if (oldFormat && !eq.bow) {
+    let bi = -1;
+    player.inv.forEach((it, i) => { if (isBowItem(it) && (bi < 0 || itemScore(it) > itemScore(player.inv[bi]))) bi = i; });
+    if (bi >= 0) eq.bow = player.inv.splice(bi, 1)[0];
+  }
+}
+
 function applySave(d) {
   applyPlayer(d.p);
   world.bossesBeaten = (d.world && Array.isArray(d.world.bossesBeaten)) ? d.world.bossesBeaten.slice() : [];
@@ -3183,6 +3248,62 @@ function walkNeighbors(x, y) {
   return n;
 }
 function isChokeTile(x, y) { return walkNeighbors(x, y) <= 2; }
+/* 2.1.2: chests never block walkways.
+   A chest at (x, y) "cuts off" floor if some walkable tile that can be reached from the start
+   (treating every other chest and blocking prop as solid) can no longer be reached once (x, y) is solid.
+   This catches corridors, doorways and T-junctions that the old 1-2-exit rule missed. */
+function chestPassable(x, y, extraBlock) {
+  if (!inB(x, y) || !tiles[y] || !isWalkTile(tiles[y][x])) return false;
+  if (blockingPropAt(x, y)) return false;
+  if (extraBlock && extraBlock.x === x && extraBlock.y === y) return false;
+  return true;
+}
+function chestReachSet(extraBlock, ignoreChest) {
+  const seen = grid(false);
+  if (!startPos || !inB(startPos.x, startPos.y)) return seen;
+  const solidChest = (x, y) => chests.some(c => c !== ignoreChest && c.x === x && c.y === y);
+  const q = [[startPos.x, startPos.y]];
+  // if the start itself holds a chest, still start there
+  seen[startPos.y][startPos.x] = true;
+  while (q.length) {
+    const [cx, cy] = q.pop();
+    for (const d of DIR) {
+      const x = cx + d.x, y = cy + d.y;
+      if (!inB(x, y) || seen[y][x]) continue;
+      if (!chestPassable(x, y, extraBlock) || solidChest(x, y)) continue;
+      seen[y][x] = true; q.push([x, y]);
+    }
+  }
+  return seen;
+}
+function chestWouldCutOff(x, y, ignoreChest) {
+  if (!startPos) return false;
+  const before = chestReachSet(null, ignoreChest);
+  const after = chestReachSet({ x, y }, ignoreChest);
+  for (let yy = 0; yy < MH; yy++) for (let xx = 0; xx < MW; xx++) {
+    if (xx === x && yy === y) continue;
+    if (before[yy][xx] && !after[yy][xx]) return true;
+  }
+  return false;
+}
+function unstickBlockingChests() {
+  if (!chests.length || !startPos || worldZone !== "dungeon") return 0;
+  let moved = 0;
+  for (const c of chests.slice()) {
+    if (!chestWouldCutOff(c.x, c.y, c)) continue;
+    // move it to the nearest safe floor tile (not a corridor / doorway / cut-off tile)
+    let best = null, bd = 1e9;
+    for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) {
+      if (tiles[y][x] !== T_FLOOR || occupied(x, y) || floorItems.some(f => f.x === x && f.y === y) || portalAt(x, y)) continue;
+      if (startPos && x === startPos.x && y === startPos.y) continue;
+      if (chestWouldCutOff(x, y, c)) continue;
+      const dd = dist(x, y, c.x, c.y);
+      if (dd < bd) { bd = dd; best = { x, y }; }
+    }
+    if (best) { c.x = best.x; c.y = best.y; if (c.mesh) c.mesh.position.set(c.x + 0.5, 0, c.y + 0.5); moved++; }
+  }
+  return moved;
+}
 function lockedChestAvoidSet() {
   const s = new Set();
   for (const c of chests) if (c.locked) s.add(c.x + "," + c.y);
@@ -3333,7 +3454,7 @@ function generateFloor() {
   if (stairs) { stairsGlow = makeSprite("glow", 1.2, 1.2, { add: true, center: true }); stairsGlow.material.uniforms.uColor.value.set(0.5, 0.35, 1.0); stairsGlow.material.uniforms.uOpacity.value = 0.5; }
   if (stairsUp) { const up = makeSprite("glow", 1.1, 1.1, { add: true, center: true }); up.material.uniforms.uColor.value.set(0.4, 0.85, 0.55); up.material.uniforms.uOpacity.value = 0.5; stairsUp.glow = up; }
   // start-room goodies
-  const notChoke = (x, y) => !isChokeTile(x, y);
+  const notChoke = (x, y) => !isChokeTile(x, y) && !chestWouldCutOff(x, y); // 2.1.2: no chest on a tile that cuts off any floor
   const near = (r) => randomFloor(0, (x, y) => notChoke(x, y) && dist(x, y, startPos.x, startPos.y) <= r && dist(x, y, startPos.x, startPos.y) >= 2);
   let p = near(4); if (p) addChest(p.x, p.y, false);
   p = near(5); if (p) dropItem(p.x, p.y, null, randi(4, 9) + goldD);
@@ -3345,6 +3466,7 @@ function generateFloor() {
   if (floorNum === 1 && !chests.some(c => c.locked)) { const q = randomFloor(6, notChoke); if (q) { addChest(q.x, q.y, true); locked++; } }
   for (let i = 0; i < locked; i++) { const q = randomFloor(3); if (q) dropItem(q.x, q.y, makeKey()); }
   ensureLockedChestReachability();
+  unstickBlockingChests(); // 2.1.2
   // floor loot
   for (let i = 0; i < randi(2, 4); i++) { const q = randomFloor(3); if (q) dropItem(q.x, q.y, rollLoot(lootD)); }
   if (worldZone === "dungeon" && Math.random() < 0.28) { const q = randomFloor(3); if (q) dropItem(q.x, q.y, makeScroll("return")); }
@@ -3394,6 +3516,7 @@ function generateFloor() {
   ensureArrivalConnected();
   if (dungeonRun && (dungeonRun.biome === "drowned" || dungeonRun.biome === "fungal")) buildLevel(theme);
   ensureLockedChestReachability();
+  unstickBlockingChests(); // 2.1.2: deep pools can turn a chest into a chokepoint
   player.x = startPos.x; player.y = startPos.y; player.facing = pickStartFacing(); player.revealed = false;
   snapCam(); markExplored();
 }
@@ -3443,7 +3566,7 @@ function canWalk(x, y, mover) {
 const P_ENT = { isPlayer: true, get x() { return player.x; }, get y() { return player.y; }, get hp() { return player.hp; }, set hp(v) { player.hp = v; } };
 function dealDamage(att, def, opts) {
   opts = opts || {};
-  const S = stats();
+  const S = (bowShotActive && bowInSlot()) ? bowStats() : stats();
   // 2.0.2: a missing / non-finite attack or defense counts as 0 (never NaN) and a broken HP is repaired before the hit.
   let atk = finiteOr(att.isPlayer ? S.atk : att.atk, 0), dfn = finiteOr(def.isPlayer ? S.def : def.def, 0);
   if (!isFinite(def.hp)) def.hp = def.isPlayer ? maxHp() : Math.max(1, finiteOr(def.maxHp, 1));
@@ -3822,8 +3945,44 @@ const tryStrafe = s => { const d = DIR[(player.facing + (s > 0 ? 1 : 3)) % 4]; t
 function tryTurn(dir) { const from = cam.a; player.facing = (player.facing + dir + 4) % 4; SFX.turn(); beginAnim({ type: "turn", dur: 170, fa: from, ta: from + dir * Math.PI / 2 }); }
 function swingVisual() { weaponAnim.active = true; weaponAnim.t = 0; }
 function meleeAttack(m) { swingVisual(); SFX.swing(); setTimeout(() => { if (m.alive) dealDamage(P_ENT, m); afterPlayerTurn(); }, 110); animating = true; }
+/* 2.1.2 permanent Bow slot -------------------------------------------------
+   Attack uses the main weapon when a foe is within its reach (or a bow sits in the
+   Weapon slot, as before 2.1.2). Otherwise, if the Bow slot holds a bow and a foe is
+   in the line ahead within bow reach, the hero shoots that bow. */
+let bowShotActive = false;
+function bowStats() {
+  const s = stats();
+  const b = player && player.equip && player.equip.bow;
+  if (!b) return s;
+  const W = player.equip.weapon;
+  if (W && !isBowItem(W)) {
+    // the main weapon is not used for this shot: swap its stats for the bow's
+    for (const st in (W.stats || {})) { if (st === "hp") s.maxHp -= W.stats[st]; else s[st] = (s[st] || 0) - W.stats[st]; }
+  }
+  for (const st in (b.stats || {})) { if (st === "hp") s.maxHp += b.stats[st]; else s[st] = (s[st] || 0) + b.stats[st]; }
+  const B = WEAPON_BASES[b.base] || WEAPON_BASES.bow;
+  s.reach = B.reach || 6; s.ranged = true; s.crush = 0; s.effect = b.effect || null;
+  s.crit = Math.min(60, s.crit); s.steal = Math.max(0, Math.min(40, s.steal));
+  return s;
+}
+function bowLineTarget(reach, d) {
+  for (let i = 1; i <= reach; i++) { const x = player.x + d.x * i, y = player.y + d.y * i; if (blocksSight(x, y) || chestAt(x, y)) break; const m = monAt(x, y); if (m) return { m, i }; }
+  return null;
+}
+function bowInSlot() { const b = player && player.equip && player.equip.bow; return isBowItem(b) ? b : null; }
 function tryAttack() {
   const S = stats(), d = DIR[player.facing];
+  const slotBow = bowInSlot();
+  if (!S.ranged && slotBow) {
+    // is a foe within the main weapon's reach straight ahead?
+    const melee = bowLineTarget(Math.max(1, S.reach >= 2 ? 2 : 1), d);
+    const meleeHit = melee && (melee.i === 1 || (S.reach >= 2 && melee.i === 2 && !blocksSight(player.x + d.x, player.y + d.y)));
+    if (!meleeHit) {
+      const B = WEAPON_BASES[slotBow.base] || WEAPON_BASES.bow;
+      const shot = bowLineTarget(B.reach || 6, d);
+      if (shot) { fireBowFromSlot(shot.m); return; }
+    }
+  }
   if (S.ranged) {
     let target = null;
     for (let i = 1; i <= S.reach; i++) { const x = player.x + d.x * i, y = player.y + d.y * i; if (blocksSight(x, y) || chestAt(x, y)) break; const m = monAt(x, y); if (m) { target = m; break; } }
@@ -3840,6 +3999,14 @@ function tryAttack() {
   const fountain = blockingPropAt(player.x + d.x, player.y + d.y);
   if (isFountainProp(fountain)) { if (useFountain()) afterPlayerTurn(); return; }
   swingVisual(); SFX.miss(); animating = true; setTimeout(afterPlayerTurn, 120);
+}
+function fireBowFromSlot(target) {
+  swingVisual(); SFX.bow(); animating = true;
+  weaponAnim.bow = true;
+  launchBolt({ x: player.x, y: player.y, isPlayer: true }, "#ffe6a0", () => {
+    if (target.alive) { bowShotActive = true; try { dealDamage(P_ENT, target); } finally { bowShotActive = false; } }
+    afterPlayerTurn();
+  }, 70 * dist(player.x, player.y, target.x, target.y) + 60, target);
 }
 function waitTurn() { msg("You wait.", "#9890b0"); afterPlayerTurn(); }
 function useFountain() {
@@ -4992,7 +5159,7 @@ function bindInput() {
   document.addEventListener("pointerdown", e => { if (e.pointerType === "touch" && !SHOW_TOUCH) setTouch(true); }, { capture: true, passive: true });
   // Scrollable panels are exempt from the document-wide touchmove block (2.0.1 #5: shop, sell list, talk,
   // transfer, retire confirm, journal, lore). The block itself stays so the game view never drags or rubber-bands.
-  const SCROLL_OK = "#bag, #inv .panel, #ov-gallery, #gallery-scroll, #gallery-viewer, #ov-shop, #shop-sell-list, #shop-choices, #shop-body, #ov-talk, #ov-transfer, #ov-retire-confirm, #jr-list, #jr-read, #lore-body, #gallery-save-fallback, #ov-howto, #ov-intro";
+  const SCROLL_OK = "#bag, #inv .panel, #ov-gallery, #gallery-scroll, #gallery-viewer, #ov-shop, #shop-sell-list, #shop-choices, #shop-body, #ov-talk, #ov-transfer, #ov-retire-confirm, #jr-list, #jr-read, #lore-body, #gallery-save-fallback, #ov-howto, #ov-intro, #ov-pause"; // 2.1.2: the Pause menu scrolls on touch
   const prevent = e => { if (!e.target.closest || !e.target.closest(SCROLL_OK)) e.preventDefault(); };
   document.addEventListener("touchmove", prevent, { passive: false });
   ["gesturestart", "gesturechange", "gestureend", "dblclick"].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
@@ -10544,6 +10711,7 @@ if (typeof window !== "undefined" && window.__AD64) {
     st.textContent = "#ov-transfer{z-index:58}#ov-transfer .panel{max-width:540px;display:flex;flex-direction:column;max-height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch}" +
       "#ov-transfer .btn{margin:6px auto}#tr-ios{color:#ffd890;font-size:13px;margin:4px 0 8px}" +
       "#ov-transfer textarea{width:100%;min-height:84px;max-height:28vh;border-radius:8px;border:2px solid #5a4a88;background:#120d22;color:#f0e6c8;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;padding:8px;resize:vertical;word-break:break-all}" +
+      "#tr-code-out.tr-code-display{width:100%;min-height:84px;max-height:28vh;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;border-radius:8px;border:2px solid #5a4a88;background:#120d22;color:#f0e6c8;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;padding:8px;word-break:break-all;text-align:left;box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:default;pointer-events:none;resize:none}" +
       "#tr-status{min-height:1.3em;font-size:13px;color:#b8a8d8;margin:6px 0}#tr-status.err{color:#ff9a80}#tr-status.ok{color:#a8e0a0}" +
       "#tr-preview{border:2px solid #c0a060;border-radius:10px;background:#1c1530;padding:10px 12px;margin:8px 0;text-align:left}#tr-preview b{color:#ffd890}" +
       ".tr-sec{display:none}.tr-sec.on{display:block}";
@@ -10560,7 +10728,9 @@ if (typeof window !== "undefined" && window.__AD64) {
       '<button class="btn" id="b-tr-import">Import save file</button>' +
       '<button class="btn" id="b-tr-undo" style="display:none">Undo last import</button>' +
       '</div>' +
-      '<div class="tr-sec" id="tr-copy"><textarea id="tr-code-out" readonly aria-label="Your save code"></textarea></div>' +
+      // 2.1.2: the export code is display-only (not focusable / selectable / tappable); use the Copy button.
+      '<div class="tr-sec" id="tr-copy"><textarea id="tr-code-out" class="tr-code-display" readonly tabindex="-1" aria-readonly="true" inputmode="none" aria-label="Your save code (use the Copy button)"></textarea>' +
+      '<button class="btn" id="b-tr-copy-again">Copy save code</button></div>' +
       '<div class="tr-sec" id="tr-paste"><textarea id="tr-code-in" aria-label="Paste a save code" placeholder="Paste a code that starts with AD1-"></textarea>' +
       '<button class="btn" id="b-tr-clip">Paste from clipboard</button><button class="btn" id="b-tr-check">Check code</button></div>' +
       '<div class="tr-sec" id="tr-confirm"><div id="tr-preview"></div><div class="sub" id="tr-confirm-note" style="margin:4px 0"></div>' +
@@ -10569,6 +10739,11 @@ if (typeof window !== "undefined" && window.__AD64) {
       '<button class="btn" id="b-tr-back" style="display:none">Back</button><button class="btn" id="b-tr-close">Close</button></div>';
     document.body.appendChild(ov);
     $("b-tr-copy").addEventListener("click", copyCode);
+    $("b-tr-copy-again").addEventListener("click", copyAgain);
+    // 2.1.2: tapping the code display does nothing (no focus, no keyboard, no selection, no clipboard prompt)
+    const disp = $("tr-code-out");
+    ["pointerdown", "mousedown", "touchstart", "click", "dblclick", "contextmenu"].forEach(t => disp.addEventListener(t, e => { if (t !== "touchstart") e.preventDefault(); }, { passive: true }));
+    disp.addEventListener("focus", () => disp.blur());
     $("b-tr-share").addEventListener("click", shareFile);
     $("b-tr-paste").addEventListener("click", () => section("tr-paste", ""));
     $("b-tr-import").addEventListener("click", () => { const f = $("import-file"); if (f) f.click(); });
@@ -10627,13 +10802,30 @@ if (typeof window !== "undefined" && window.__AD64) {
     const out = $("tr-code-out");
     out.value = lastCode;
     section("tr-copy", "");
-    let copied = false;
-    try { await navigator.clipboard.writeText(lastCode); copied = true; } catch (e) {
-      try { out.focus(); out.select(); copied = document.execCommand && document.execCommand("copy"); } catch (e2) { copied = false; }
-    }
+    const copied = await copyTextSafe(lastCode);
     status(copied ? "Copied (" + lastCode.length.toLocaleString() + " characters). Text it or email it to yourself, then paste it into Ashen Depths on your other device."
-      : "Select all of the code above and copy it (" + lastCode.length.toLocaleString() + " characters).", copied ? "ok" : "");
+      : "Couldn't copy automatically. Press Copy save code again, or use Share / Export save file.", copied ? "ok" : "err");
     if (truncated) { const s = $("tr-status"); if (s) s.textContent += " " + TRUNC_NOTE; }
+  }
+  // 2.1.2: clipboard write with an off-screen fallback that never touches the visible code display
+  async function copyTextSafe(text) {
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; } } catch (e) { }
+    let ta = null;
+    try {
+      ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly", ""); ta.setAttribute("aria-hidden", "true");
+      ta.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;";
+      document.body.appendChild(ta);
+      ta.select(); try { ta.setSelectionRange(0, text.length); } catch (e) { }
+      return !!(document.execCommand && document.execCommand("copy"));
+    } catch (e) { return false; }
+    finally { if (ta && ta.parentNode) ta.parentNode.removeChild(ta); }
+  }
+  async function copyAgain() {
+    if (!lastCode) { status("No save code yet.", "err"); return; }
+    const copied = await copyTextSafe(lastCode);
+    status(copied ? "Copied (" + lastCode.length.toLocaleString() + " characters). Text it or email it to yourself, then paste it into Ashen Depths on your other device."
+      : "Couldn't copy automatically. Use Share / Export save file instead.", copied ? "ok" : "err");
   }
   async function shareFile() {
     const raw = currentSaveText();
@@ -12010,6 +12202,190 @@ window.addEventListener("keydown", e => {
     return true;
   };
   if (!hook()) { const t = setInterval(() => { if (hook()) clearInterval(t); }, 50); }
+})();
+
+/* ==========================================================================
+   Ashen Depths 2.1.2 — playtest fixes (staging)
+   2. Ground-effect floor visuals: drowned "shallow water" (flood, slows), drowned "deep pool"
+      (deep, impassable) and fungal "spore" (poison) tiles get a clear flat floor decal plus a
+      bright rim, and a matching tint on the dungeon map / minimap. Normal floor tiles are untouched.
+   3. Optional wild caves: every cave in world.caves gets a bold, outlined cave marker on the
+      overworld minimap and big map (drawn from world.caves, so a cave is shown even if its
+      portal marker is missing), plus its name on the big map.
+   (Fixes 1, 4, 5, 6 live in game.js / template.html / v49.js.)
+   ========================================================================== */
+(function () {
+  "use strict";
+
+  /* ---------------- 2. ground-effect visuals ---------------- */
+  const HAZARD_STYLE = {
+    flood: { role: "floor_cave_drowned_shallow", tint: [0.45, 0.8, 1.0], rim: "#7fe0ff", map: "rgba(70,170,230,0.62)" },
+    deep: { role: "floor_cave_drowned_pool", tint: [0.35, 0.6, 1.0], rim: "#3f8cff", map: "rgba(30,80,200,0.75)" },
+    spore: { role: "floor_cave_fungal_spore", tint: [0.7, 1.0, 0.4], rim: "#b8ff5a", map: "rgba(140,220,70,0.62)" }
+  };
+  const HAZARD_ROLE = { floor_cave_drowned_shallow: "flood", floor_cave_drowned_pool: "deep", floor_cave_fungal_spore: "spore" };
+  let hazardGroup = null;
+  const hazardTexCache = {};
+
+  function hazardTilesV212() {
+    // returns [{x, y, kind}] for dungeon tiles that carry a gameplay effect
+    const out = [];
+    if (typeof worldZone === "undefined" || worldZone !== "dungeon" || !tiles) return out;
+    const biome = dungeonRun && dungeonRun.biome;
+    if (biome !== "drowned" && biome !== "fungal") return out;
+    const seen = {};
+    for (const pr of (props || [])) {
+      const k = pr && HAZARD_ROLE[pr.role];
+      if (!k) continue;
+      const key = pr.x + "," + pr.y;
+      if (seen[key]) continue;
+      seen[key] = 1;
+      out.push({ x: pr.x, y: pr.y, kind: k });
+    }
+    // deep pools turn their tile into T_WATER; make sure every such tile is marked even without its decal prop
+    if (biome === "drowned") {
+      for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+        if (tiles[y] && tiles[y][x] === T_WATER && !seen[x + "," + y]) { seen[x + "," + y] = 1; out.push({ x, y, kind: "deep" }); }
+      }
+    }
+    return out;
+  }
+  window.hazardTilesV212 = hazardTilesV212;
+
+  function hazardTexture(kind) {
+    if (hazardTexCache[kind]) return hazardTexCache[kind];
+    const st = HAZARD_STYLE[kind];
+    const src = (typeof IMG !== "undefined" && IMG[st.role]) || null;
+    const c = mkCanvas(128, 128, g => {
+      if (src && (src.width || src.naturalWidth)) { try { g.drawImage(src, 0, 0, 128, 128); } catch (e) { } }
+      else { g.fillStyle = kind === "spore" ? "#4a6a2a" : "#1f4f80"; g.fillRect(0, 0, 128, 128); }
+      // colour wash so the three effects read differently even in the dark
+      g.fillStyle = "rgba(" + Math.round(st.tint[0] * 255) + "," + Math.round(st.tint[1] * 255) + "," + Math.round(st.tint[2] * 255) + ",0.28)";
+      g.fillRect(0, 0, 128, 128);
+      // bright rim
+      g.strokeStyle = st.rim; g.lineWidth = 8; g.strokeRect(4, 4, 120, 120);
+      g.strokeStyle = "rgba(255,255,255,0.55)"; g.lineWidth = 2; g.strokeRect(10, 10, 108, 108);
+      if (kind === "flood") { // ripples
+        g.strokeStyle = "rgba(220,245,255,0.85)"; g.lineWidth = 4;
+        for (const yy of [44, 70, 96]) { g.beginPath(); for (let x = 18; x <= 110; x += 4) { const y = yy + Math.sin(x * 0.16) * 5; if (x === 18) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke(); }
+      } else if (kind === "deep") { // darker centre + waves
+        g.fillStyle = "rgba(0,10,40,0.35)"; g.beginPath(); g.arc(64, 64, 40, 0, 7); g.fill();
+        g.strokeStyle = "rgba(200,225,255,0.8)"; g.lineWidth = 4;
+        for (const yy of [50, 80]) { g.beginPath(); for (let x = 22; x <= 106; x += 4) { const y = yy + Math.sin(x * 0.2) * 5; if (x === 22) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke(); }
+      } else { // spore dots
+        g.fillStyle = "rgba(220,255,150,0.9)";
+        for (const [x, y, r] of [[40, 42, 9], [84, 50, 7], [60, 84, 10], [92, 92, 6], [32, 90, 6]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+      }
+    });
+    const t = texFrom(c, false);
+    hazardTexCache[kind] = t;
+    return t;
+  }
+
+  function clearHazardOverlays() {
+    if (!hazardGroup) return;
+    for (const c of hazardGroup.children.slice()) { hazardGroup.remove(c); safeDisposeGeo(c); if (canDisposeGpu() && c.material) { try { c.material.dispose(); } catch (e) { } } }
+  }
+  function paintHazardOverlaysV212() {
+    try {
+      if (typeof levelGroup === "undefined" || !levelGroup || typeof THREE === "undefined") return;
+      if (!hazardGroup) { hazardGroup = new THREE.Group(); hazardGroup.name = "hazardOverlaysV212"; }
+      clearHazardOverlays();
+      if (typeof worldZone !== "undefined" && worldZone !== "dungeon") { if (hazardGroup.parent) hazardGroup.parent.remove(hazardGroup); hazardGroup.userData.tiles = []; return; }
+      if (hazardGroup.parent !== levelGroup) levelGroup.add(hazardGroup);
+      const list = hazardTilesV212();
+      hazardGroup.userData.tiles = list;
+      for (const h of list) {
+        const geo = new THREE.PlaneGeometry(0.98, 0.98);
+        geo.rotateX(-Math.PI / 2);
+        geo.setAttribute("aAO", new THREE.Float32BufferAttribute(new Array(geo.attributes.position.count).fill(1), 1));
+        const mat = makeMat(hazardTexture(h.kind), { fullbright: true });
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(h.x + 0.5, 0.025, h.y + 0.5);
+        m.userData.hazard = h.kind;
+        m.renderOrder = 1;
+        hazardGroup.add(m);
+      }
+    } catch (e) { try { _errors.push("hazard overlay: " + (e && e.message)); } catch (e2) { } }
+  }
+  window.paintHazardOverlaysV212 = paintHazardOverlaysV212;
+  window.hazardOverlayCountV212 = () => hazardGroup ? hazardGroup.children.length : 0;
+
+  const _buildLevel = window.buildLevel;
+  window.buildLevel = function () {
+    hazardGroup = null; // levelGroup children were cleared (or will be) by buildLevel
+    const r = _buildLevel.apply(this, arguments);
+    paintHazardOverlaysV212();
+    return r;
+  };
+  const _buildOutdoor = window.buildOutdoor;
+  if (typeof _buildOutdoor === "function") window.buildOutdoor = function () {
+    const r = _buildOutdoor.apply(this, arguments);
+    if (hazardGroup) { clearHazardOverlays(); if (hazardGroup.parent) hazardGroup.parent.remove(hazardGroup); }
+    return r;
+  };
+  const _genFloor = window.generateFloor;
+  window.generateFloor = function () {
+    const r = _genFloor.apply(this, arguments);
+    paintHazardOverlaysV212();
+    return r;
+  };
+  const _restore = window.restoreDungeonFloor;
+  if (typeof _restore === "function") window.restoreDungeonFloor = function () {
+    const r = _restore.apply(this, arguments);
+    paintHazardOverlaysV212();
+    return r;
+  };
+
+  // hazard tint on the dungeon minimap + big map (only explored effect tiles)
+  const _paintTiles = window.paintMinimapTiles;
+  window.paintMinimapTiles = function (g, x, y, W, H, cell, ox, oy, radius, opts) {
+    const r = _paintTiles.apply(this, arguments);
+    try {
+      if (worldZone === "dungeon") {
+        const list = hazardTilesV212();
+        for (const h of list) {
+          if (!(explored && explored[h.y] && explored[h.y][h.x])) continue;
+          const px = ox + h.x * cell, py = oy + h.y * cell;
+          if (px + cell < x || py + cell < y || px > x + W || py > y + H) continue;
+          g.fillStyle = HAZARD_STYLE[h.kind].map;
+          g.fillRect(px, py, cell + 0.5, cell + 0.5);
+        }
+      }
+      if (worldZone === "overworld") drawCaveMarkersV212(g, x, y, W, H, cell, ox, oy, radius);
+    } catch (e) { }
+    return r;
+  };
+
+  /* ---------------- 3. optional caves on the overworld map ---------------- */
+  function drawCaveMarkersV212(g, x, y, W, H, cell, ox, oy, radius) {
+    const caves = (world && world.caves) || [];
+    const big = radius == null; // big map draws the whole world
+    for (const c of caves) {
+      if (!c || !inB(c.x, c.y)) continue;
+      const cx = ox + (c.x + 0.5) * cell, cy = oy + (c.y + 0.5) * cell;
+      const R = Math.max(big ? 6 : 4.5, cell * (big ? 0.95 : 0.8));
+      if (cx + R * 2 < x || cy + R * 2 < y || cx - R * 2 > x + W || cy - R * 2 > y + H) continue;
+      g.save();
+      // dark halo so the marker stands out on the painted map
+      g.beginPath(); g.arc(cx, cy, R * 1.25, 0, Math.PI * 2); g.fillStyle = "rgba(8,5,14,0.78)"; g.fill();
+      // cave mouth: dark arch with a warm rim
+      g.beginPath(); g.arc(cx, cy + R * 0.35, R * 0.85, Math.PI, 0); g.lineTo(cx + R * 0.85, cy + R * 0.75); g.lineTo(cx - R * 0.85, cy + R * 0.75); g.closePath();
+      g.fillStyle = "#1a1020"; g.fill();
+      g.lineWidth = Math.max(1.5, R * 0.22); g.strokeStyle = c.noted ? "#fff0a0" : "#ffb454"; g.stroke();
+      g.beginPath(); g.arc(cx, cy, R * 1.12, 0, Math.PI * 2); g.lineWidth = Math.max(1.5, R * 0.2);
+      g.strokeStyle = c.visited ? "#d8c8a0" : "#ffe08a"; g.stroke();
+      if (big && cell >= 9) {
+        const label = String(c.name || "Cave");
+        g.font = "bold " + Math.max(9, Math.round(cell * 0.62)) + "px Trebuchet MS, sans-serif";
+        g.textAlign = "center"; g.textBaseline = "top";
+        g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,0.85)"; g.strokeText(label, cx, cy + R * 1.35);
+        g.fillStyle = "#ffe6b0"; g.fillText(label, cx, cy + R * 1.35);
+      }
+      g.restore();
+    }
+  }
+  window.drawCaveMarkersV212 = drawCaveMarkersV212;
 })();
 
 /* __GAME_END__ */
