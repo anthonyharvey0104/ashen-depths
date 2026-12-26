@@ -13,6 +13,7 @@
 <title>Ashen Depths</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default;touch-action:manipulation}
 html,body{width:100%;height:100%;overflow:hidden;background:#05040a;position:fixed;inset:0;touch-action:none;overscroll-behavior:none;font-family:"Trebuchet MS","Segoe UI",Verdana,system-ui,sans-serif;color:#eee6d0}
 #view{position:fixed;left:0;top:0;overflow:hidden;background:#000}
 #gl,#hud{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
@@ -20,16 +21,20 @@ html,body{width:100%;height:100%;overflow:hidden;background:#05040a;position:fix
 #btn-mute{position:fixed;top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));z-index:40;width:44px;height:44px;border-radius:22px;background:rgba(14,12,26,.8);border:2px solid #7a6aa0;color:#f0e0a0;font-size:18px;font-family:monospace}
 #touch-ui{position:fixed;left:0;right:0;bottom:0;padding:8px 10px calc(10px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:flex-end;z-index:20;background:linear-gradient(#0d0a16,#05040a);border-top:2px solid #2a2240}
 #touch-ui{column-gap:14px}
-#touch-ui.landscape{background:none;border:none;pointer-events:none}
+#touch-ui.landscape{background:none;border:none;pointer-events:none;align-items:flex-end}
 #touch-ui.hidden{display:none}
 #move-pad{display:grid;grid-template-columns:repeat(3,54px);grid-template-rows:54px 54px;gap:6px}
-#actions{display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:54px 54px;gap:6px}
+#actions{display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:54px 54px 44px;gap:6px}
 #touch-ui button{pointer-events:auto;background:rgba(22,18,40,.9);border:2px solid #6a5a90;color:#e0d8f0;font-weight:700;border-radius:12px;font-size:17px;text-shadow:0 1px 0 #000;font-family:inherit}
 #actions button{font-size:11px;letter-spacing:.5px}
 #touch-ui button.pressed,#touch-ui button:active{background:rgba(110,80,170,.95);border-color:#ffd060;color:#fff0b0}
-#btn-atk{grid-row:span 2;height:114px;border-color:#d08040!important;color:#ffd090!important;background:rgba(60,24,14,.92)!important;font-size:13px!important}
+#btn-atk{grid-row:span 3;height:auto;min-height:158px;border-color:#d08040!important;color:#ffd090!important;background:rgba(60,24,14,.92)!important;font-size:13px!important}
+#btn-atk.bow-mode{border-color:#70b8d8!important;color:#d8f4ff!important;background:rgba(14,36,52,.94)!important}
 #btn-potion{border-color:#c06080!important;color:#ffb0c8!important}
 #btn-inv{border-color:#c0a040!important;color:#ffe090!important}
+#btn-mode{grid-column:span 2;font-size:12px;letter-spacing:.6px;border-color:#80a070!important;color:#d8f0c8!important}
+#btn-mode.bow-mode{border-color:#70b8d8!important;color:#d8f4ff!important;background:rgba(16,40,58,.94)!important}
+#btn-mode.no-bow{opacity:.72;border-color:#6a5a90!important;color:#b8b0c8!important}
 .ov{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(4,3,10,.62);padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom))}
 .ov.show{display:flex}
 /* 2.1.2: the Pause menu scrolls vertically on small / touch screens */
@@ -75,8 +80,14 @@ h2{font-size:26px;color:#ffd890;margin-bottom:6px;letter-spacing:2px}
 #confirm .panel{max-width:380px}
 #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#b8a8d8;font-size:16px;z-index:60;background:#05040a}
 #webgl-err{display:none;position:fixed;inset:0;z-index:70;background:#05040a;color:#ffb0a0;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:16px}
-@media (max-width:389px){#move-pad{grid-template-columns:repeat(3,50px);grid-template-rows:50px 50px;gap:5px}#actions{grid-template-columns:repeat(3,52px);grid-template-rows:50px 50px;gap:5px}#btn-atk{height:105px}#touch-ui{padding-left:calc(8px + env(safe-area-inset-left));padding-right:calc(8px + env(safe-area-inset-right))}}
-@media (max-width:359px){#move-pad{grid-template-columns:repeat(3,46px);grid-template-rows:48px 48px;gap:4px}#actions{grid-template-columns:repeat(3,46px);grid-template-rows:48px 48px;gap:4px}#btn-atk{height:100px}#touch-ui{column-gap:10px;padding-left:calc(6px + env(safe-area-inset-left));padding-right:calc(6px + env(safe-area-inset-right))}#actions button{font-size:10px;letter-spacing:0}}
+@media (max-width:389px){#move-pad{grid-template-columns:repeat(3,50px);grid-template-rows:50px 50px;gap:5px}#actions{grid-template-columns:repeat(3,52px);grid-template-rows:50px 50px 42px;gap:5px}#btn-atk{min-height:147px}#touch-ui{padding-left:calc(8px + env(safe-area-inset-left));padding-right:calc(8px + env(safe-area-inset-right))}}
+@media (max-width:359px){#move-pad{grid-template-columns:repeat(3,46px);grid-template-rows:48px 48px;gap:4px}#actions{grid-template-columns:repeat(3,46px);grid-template-rows:48px 48px 40px;gap:4px}#btn-atk{min-height:140px}#touch-ui{column-gap:10px;padding-left:calc(6px + env(safe-area-inset-left));padding-right:calc(6px + env(safe-area-inset-right))}#actions button{font-size:10px;letter-spacing:0}#btn-mode{font-size:10px}}
+@media (orientation:landscape) and (max-height:430px){
+#move-pad{grid-template-columns:repeat(3,46px);grid-template-rows:46px 46px;gap:5px}
+#actions{grid-template-columns:repeat(3,50px);grid-template-rows:44px 44px 40px;gap:5px}
+#btn-atk{min-height:138px;font-size:12px!important}
+#btn-mode{font-size:11px}
+}
 
 #ov-title{padding:0;align-items:stretch;justify-content:stretch;background:#05040a}
 #title-art{position:absolute;inset:0;overflow:hidden;z-index:0;pointer-events:none;background:#05040a}
@@ -195,6 +206,7 @@ h2{font-size:26px;color:#ffd890;margin-bottom:6px;letter-spacing:2px}
     <button id="btn-atk">ATTACK</button>
     <button id="btn-wait">WAIT</button>
     <button id="btn-pause">PAUSE</button>
+    <button id="btn-mode" aria-label="Switch melee or bow">MELEE</button>
   </div>
 </div>
 
@@ -311,7 +323,7 @@ h2{font-size:26px;color:#ffd890;margin-bottom:6px;letter-spacing:2px}
  * broken downloads and copies hosted on other websites. */
 (function () {
   "use strict";
-  var I = {"v": 1, "version": "2.1.2", "code": "de061724ef538fdcaf6c6641e3ab4f691fa2e5fcf7da2b58cc1a4aa44f308cd7", "three": "c4dec6cb46318fdf17c20c08553bb98df2a41c8fb619375884a2edb5fcf7c3eb", "manifest": "5a9bd5d2b930bd1005d9713ef04691751b726f8b6dd99653fa2abcbca3364915"};
+  var I = {"v": 1, "version": "2.1.2", "code": "202b1d9ef473fb784a684b8397b47ea5627b02e6dcce2f1ea1bbf6f6948879ca", "three": "c4dec6cb46318fdf17c20c08553bb98df2a41c8fb619375884a2edb5fcf7c3eb", "manifest": "5a9bd5d2b930bd1005d9713ef04691751b726f8b6dd99653fa2abcbca3364915"};
   var OFFICIAL = "https://anthonyharvey0104.github.io/ashen-depths/";
   var RETRY_KEY = "ashenDepths64.guardRetry"; // sessionStorage only; never touches saves
   var RELOAD_KEY = "ashenDepths64.guardReload"; // one automatic page reload per session for a stale page
@@ -2992,6 +3004,7 @@ function equipItem(it) {
   if (old) player.inv.splice(Math.max(0, i), 0, old);
   const mh = maxHp(); if (player.hp > mh) player.hp = mh;
   SFX.equip(); msg("Equipped " + it.name + ".", RARITY[it.rarity].color);
+  if (typeof syncCombatModeUi === "function") syncCombatModeUi();
 }
 function unequip(slot) {
   const it = player.equip[slot]; if (!it) return;
@@ -3172,6 +3185,7 @@ function migrateBowSlot(oldFormat) {
 }
 
 function applySave(d) {
+  combatMode = "melee";
   applyPlayer(d.p);
   world.bossesBeaten = (d.world && Array.isArray(d.world.bossesBeaten)) ? d.world.bossesBeaten.slice() : [];
   world.caves = (d.world && Array.isArray(d.world.caves)) ? d.world.caves.slice() : [];
@@ -3945,11 +3959,54 @@ const tryStrafe = s => { const d = DIR[(player.facing + (s > 0 ? 1 : 3)) % 4]; t
 function tryTurn(dir) { const from = cam.a; player.facing = (player.facing + dir + 4) % 4; SFX.turn(); beginAnim({ type: "turn", dur: 170, fa: from, ta: from + dir * Math.PI / 2 }); }
 function swingVisual() { weaponAnim.active = true; weaponAnim.t = 0; }
 function meleeAttack(m) { swingVisual(); SFX.swing(); setTimeout(() => { if (m.alive) dealDamage(P_ENT, m); afterPlayerTurn(); }, 110); animating = true; }
-/* 2.1.2 permanent Bow slot -------------------------------------------------
-   Attack uses the main weapon when a foe is within its reach (or a bow sits in the
-   Weapon slot, as before 2.1.2). Otherwise, if the Bow slot holds a bow and a foe is
-   in the line ahead within bow reach, the hero shoots that bow. */
+/* 2.1.2 permanent Bow slot; 2.1.3-style playtest: Attack never auto-fires the bow.
+   The hero chooses Melee or Bow with an explicit toggle. Attack uses the active mode. */
 let bowShotActive = false;
+let combatMode = "melee"; // "melee" | "bow"
+function bowModeActive() { return combatMode === "bow" && !!bowInSlot(); }
+function heldCombatItem() {
+  if (bowModeActive()) return bowInSlot();
+  return player && player.equip ? player.equip.weapon : null;
+}
+function syncCombatModeUi() {
+  if (combatMode === "bow" && !bowInSlot()) combatMode = "melee";
+  const bowOn = bowModeActive();
+  const modeBtn = typeof $ === "function" ? $("btn-mode") : document.getElementById("btn-mode");
+  const atkBtn = typeof $ === "function" ? $("btn-atk") : document.getElementById("btn-atk");
+  if (modeBtn) {
+    const hasBow = !!bowInSlot();
+    modeBtn.textContent = bowOn ? "BOW" : (hasBow ? "MELEE" : "NO BOW");
+    modeBtn.classList.toggle("bow-mode", bowOn);
+    modeBtn.classList.toggle("no-bow", !hasBow);
+    modeBtn.setAttribute("aria-pressed", bowOn ? "true" : "false");
+    modeBtn.setAttribute("aria-label", bowOn ? "Bow selected. Tap to switch to melee." : (hasBow ? "Melee selected. Tap to switch to bow." : "No bow equipped. Melee only."));
+  }
+  if (atkBtn) {
+    atkBtn.textContent = bowOn ? "SHOOT" : "ATTACK";
+    atkBtn.classList.toggle("bow-mode", bowOn);
+  }
+}
+function setCombatMode(next) {
+  const wantBow = next === "bow";
+  if (wantBow && !bowInSlot()) {
+    combatMode = "melee";
+    if (typeof msg === "function") msg("No bow equipped.", "#c0b8a0");
+    if (typeof SFX !== "undefined" && SFX.locked) SFX.locked();
+    syncCombatModeUi();
+    return combatMode;
+  }
+  combatMode = wantBow ? "bow" : "melee";
+  if (typeof handCache !== "undefined" && handCache) handCache.role = null;
+  if (typeof msg === "function") msg(combatMode === "bow" ? "Bow ready." : "Melee ready.", "#c8d8e0");
+  if (typeof SFX !== "undefined" && SFX.ui) SFX.ui();
+  syncCombatModeUi();
+  return combatMode;
+}
+function toggleCombatMode() {
+  if (typeof mode !== "undefined" && mode !== "play") return combatMode;
+  if (typeof mapOpen !== "undefined" && mapOpen) return combatMode;
+  return setCombatMode(combatMode === "bow" ? "melee" : "bow");
+}
 function bowStats() {
   const s = stats();
   const b = player && player.equip && player.equip.bow;
@@ -3970,18 +4027,28 @@ function bowLineTarget(reach, d) {
   return null;
 }
 function bowInSlot() { const b = player && player.equip && player.equip.bow; return isBowItem(b) ? b : null; }
+function fireEquippedBow() {
+  const slotBow = bowInSlot();
+  if (!slotBow) {
+    combatMode = "melee";
+    syncCombatModeUi();
+    msg("No bow equipped.", "#c0b8a0");
+    return false;
+  }
+  const d = DIR[player.facing];
+  const B = WEAPON_BASES[slotBow.base] || WEAPON_BASES.bow;
+  const shot = bowLineTarget(B.reach || 6, d);
+  if (shot) { fireBowFromSlot(shot.m); return true; }
+  swingVisual(); SFX.bow(); animating = true;
+  weaponAnim.bow = true;
+  msg("Your arrow clatters away.", "#a8a0b8");
+  setTimeout(afterPlayerTurn, 140);
+  return true;
+}
 function tryAttack() {
   const S = stats(), d = DIR[player.facing];
-  const slotBow = bowInSlot();
-  if (!S.ranged && slotBow) {
-    // is a foe within the main weapon's reach straight ahead?
-    const melee = bowLineTarget(Math.max(1, S.reach >= 2 ? 2 : 1), d);
-    const meleeHit = melee && (melee.i === 1 || (S.reach >= 2 && melee.i === 2 && !blocksSight(player.x + d.x, player.y + d.y)));
-    if (!meleeHit) {
-      const B = WEAPON_BASES[slotBow.base] || WEAPON_BASES.bow;
-      const shot = bowLineTarget(B.reach || 6, d);
-      if (shot) { fireBowFromSlot(shot.m); return; }
-    }
+  if (combatMode === "bow") {
+    if (fireEquippedBow()) return;
   }
   if (S.ranged) {
     let target = null;
@@ -4219,11 +4286,13 @@ function resize() {
   tu.classList.toggle("landscape", LANDSCAPE_TOUCH);
   let vh = H;
   if (LANDSCAPE_TOUCH) {
-    Object.assign(tu.style, { top: "0", bottom: "0", alignItems: "center", padding: `0 calc(10px + ${safe.r}px) 0 calc(10px + ${safe.l}px)` });
+    // Keep landscape thumbs at the bottom, inset by the home indicator / rounded corners.
+    Object.assign(tu.style, { top: "0", bottom: "0", alignItems: "flex-end", padding: `0 calc(10px + ${safe.r}px) calc(8px + ${safe.b}px) calc(10px + ${safe.l}px)` });
   } else {
     Object.assign(tu.style, { top: "", bottom: "0", alignItems: "flex-end", padding: "" });
     if (SHOW_TOUCH && !tu.classList.contains("hidden")) vh = H - tu.getBoundingClientRect().height;
   }
+  if (typeof syncCombatModeUi === "function") syncCombatModeUi();
   view.style.width = W + "px"; view.style.height = vh + "px";
   viewW = W; viewH = vh;
   DPR = Math.min(window.devicePixelRatio || 1, 2);
@@ -4487,7 +4556,7 @@ function closeMap(silent) {
 }
 function toggleMap() { if (mapOpen) closeMap(); else openMap(); }
 function drawHand(g, W, H) {
-  const it = player.equip.weapon, role = (it && it.hand && IMG[it.hand]) ? it.hand : "weapon_rusty_sword";
+  const it = (typeof heldCombatItem === "function" ? heldCombatItem() : player.equip.weapon), role = (it && it.hand && IMG[it.hand]) ? it.hand : "weapon_rusty_sword";
   const img = IMG[role]; if (!img) return;
   const iw = img.width, ih = img.height;
   let w = Math.min(W * 0.62, H * 0.62 * iw / ih), h = w * ih / iw;
@@ -4649,7 +4718,7 @@ function iconURL(role) {
   try { u = im instanceof HTMLImageElement ? im.src : im.toDataURL("image/png"); } catch (e) { }
   return (iconURLCache[role] = u);
 }
-let KL = c => ({ KeyW: "W", KeyA: "A", KeyS: "S", KeyD: "D", KeyQ: "Q", KeyE: "E", KeyF: "F", KeyI: "I", KeyP: "P", KeyM: "M" })[c] || c.replace("Key", "");
+let KL = c => ({ KeyW: "W", KeyA: "A", KeyS: "S", KeyD: "D", KeyQ: "Q", KeyE: "E", KeyF: "F", KeyI: "I", KeyP: "P", KeyM: "M", KeyB: "B" })[c] || c.replace("Key", "");
 let keyLabelsExact = false;
 function loadKeyLabels() { // Chrome/Edge expose the real layout (AZERTY shows Z/Q/S/D etc.)
   try {
@@ -4661,7 +4730,7 @@ function keyHelp() {
   const mid = WASD_STRAFE
     ? `${KL("KeyA")}/${KL("KeyD")} strafe · ${KL("KeyQ")}/${KL("KeyE")} or ←/→ turn`
     : `${KL("KeyA")}/${KL("KeyD")} or ←/→ turn · ${KL("KeyQ")}/${KL("KeyE")} strafe`;
-  return `${KL("KeyW")}/${KL("KeyS")} or ↑/↓ move · ${mid} · Space attack · ${KL("KeyF")} potion · ${KL("KeyI")} inventory · ${KL("KeyN")} map · ${KL("KeyP")} pause · ${KL("KeyM")} mute${pos}`;
+  return `${KL("KeyW")}/${KL("KeyS")} or ↑/↓ move · ${mid} · Space attack · ${KL("KeyB")} melee/bow · ${KL("KeyF")} potion · ${KL("KeyI")} inventory · ${KL("KeyN")} map · ${KL("KeyP")} pause · ${KL("KeyM")} mute${pos}`;
 }
 function refreshTitle() {
   const sv = readSave();
@@ -4681,7 +4750,7 @@ function startNew(opts) {
   SFX.fadeThemeOut();
   wipeSave(); resetWorld(); player = newPlayer();
   if (typeof applyHeroIdentity === "function") applyHeroIdentity(player, opts);
-  msgs = []; hideOverlays(); mode = "play"; resize();
+  msgs = []; hideOverlays(); mode = "play"; combatMode = "melee"; resize();
   enterTown({ sub: (typeof townBannerV211 === "function" ? townBannerV211("enter") : "Nothing lives here now. The south gate leads to the road.") }); fadeIn = 1;
   banner = { text: "ASHEN DEPTHS", sub: "Dawnhollow. A road waits beyond the south gate.", t: 0, color: "#ffc070", life: 2400 };
   msg(SHOW_TOUCH ? "Use ▲\uFE0E to advance, ↺ ↻ to turn. The south gate leads to the road. Tap the map to enlarge it." : KL("KeyW") + " or ↑ to advance, " + (WASD_STRAFE ? KL("KeyQ") + "/" + KL("KeyE") : KL("KeyA") + "/" + KL("KeyD")) + " to turn. The south gate leads out. " + KL("KeyN") + " opens the map.", "#c8c0e0");
@@ -4692,7 +4761,7 @@ function continueGame() {
   cancelDeadOverlayTimer();
   const sv = readSave(); if (!sv) { startNew(); return; }
   SFX.fadeThemeOut();
-  applySave(sv); msgs = []; hideOverlays(); mode = "play"; resize(); fadeIn = 1;
+  applySave(sv); msgs = []; hideOverlays(); mode = "play"; combatMode = "melee"; resize(); fadeIn = 1;
   const at = (sv.p && typeof sv.p.x === "number") ? { x: sv.p.x, y: sv.p.y } : null;
   const facing = sv.p && typeof sv.p.facing === "number" ? sv.p.facing : undefined;
   if (sv.migrated) msg("An older save was brought into the world. Your gear is intact; you stand in Dawnhollow.", "#c8e0b0");
@@ -5126,8 +5195,29 @@ function galleryState() {
    INPUT (keyboard via e.code for AZERTY etc.; pointer events for touch)
    ========================================================================== */
 const KEYMAP = { KeyT: "talk", KeyW: "fwd", ArrowUp: "fwd", KeyS: "back", ArrowDown: "back", KeyA: WASD_STRAFE ? "sl" : "tl", ArrowLeft: "tl", KeyD: WASD_STRAFE ? "sr" : "tr", ArrowRight: "tr", KeyQ: WASD_STRAFE ? "tl" : "sl", KeyE: WASD_STRAFE ? "tr" : "sr", Space: "atk", Period: "wait", Numpad5: "wait", KeyR: "wait", Numpad8: "fwd", Numpad2: "back", Numpad4: "tl", Numpad6: "tr", Numpad7: "sl", Numpad9: "sr" };
+function isTextEntryTarget(el) {
+  if (!el) return false;
+  const tag = String(el.tagName || "").toUpperCase();
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag === "INPUT") {
+    const t = String(el.type || "text").toLowerCase();
+    return !/^(button|submit|reset|checkbox|radio|file|range|color|hidden|image)$/.test(t);
+  }
+  return !!el.isContentEditable;
+}
+function typingInField(e) {
+  if (e && isTextEntryTarget(e.target)) return true;
+  if (typeof document !== "undefined" && isTextEntryTarget(document.activeElement)) return true;
+  const hero = typeof $ === "function" ? $("ov-hero-create") : document.getElementById("ov-hero-create");
+  return !!(hero && hero.classList.contains("show"));
+}
 function onKey(e) {
   const code = e.code, k = (e.key || "").toLowerCase();
+  if (typingInField(e)) {
+    // Let the focused field receive every letter, including game hotkeys such as M/N/P.
+    // iOS Safari drops the character when a keydown handler calls preventDefault().
+    return;
+  }
   if (code === "Tab") e.preventDefault();
   if (!initialTouchGuess() && SHOW_TOUCH) setTouch(false);
   if ($("confirm").classList.contains("show")) { if (code === "Escape") $("b-confirm-no").click(); else if (code === "Enter") $("b-confirm-yes").click(); e.preventDefault(); return; }
@@ -5142,6 +5232,7 @@ function onKey(e) {
   if (mode === "paused") return;
   if (code === "KeyI" || k === "i") { openInv(); e.preventDefault(); return; }
   if (code === "KeyF" || k === "f") { if (mapOpen || animating) { e.preventDefault(); return; } drinkPotion(); e.preventDefault(); return; }
+  if (code === "KeyB" || k === "b") { if (mode === "play") toggleCombatMode(); e.preventDefault(); return; }
   const a = KEYMAP[code];
   if (a) { e.preventDefault(); if (e.repeat && animating) return; dispatch(a); }
 }
@@ -5159,7 +5250,7 @@ function bindInput() {
   document.addEventListener("pointerdown", e => { if (e.pointerType === "touch" && !SHOW_TOUCH) setTouch(true); }, { capture: true, passive: true });
   // Scrollable panels are exempt from the document-wide touchmove block (2.0.1 #5: shop, sell list, talk,
   // transfer, retire confirm, journal, lore). The block itself stays so the game view never drags or rubber-bands.
-  const SCROLL_OK = "#bag, #inv .panel, #ov-gallery, #gallery-scroll, #gallery-viewer, #ov-shop, #shop-sell-list, #shop-choices, #shop-body, #ov-talk, #ov-transfer, #ov-retire-confirm, #jr-list, #jr-read, #lore-body, #gallery-save-fallback, #ov-howto, #ov-intro, #ov-pause"; // 2.1.2: the Pause menu scrolls on touch
+  const SCROLL_OK = "#bag, #inv .panel, #ov-gallery, #gallery-scroll, #gallery-viewer, #ov-shop, #shop-sell-list, #shop-choices, #shop-body, #ov-talk, #ov-transfer, #ov-retire-confirm, #jr-list, #jr-read, #lore-body, #gallery-save-fallback, #ov-howto, #ov-intro, #ov-pause, #ov-hero-create, #hero-name";
   const prevent = e => { if (!e.target.closest || !e.target.closest(SCROLL_OK)) e.preventDefault(); };
   document.addEventListener("touchmove", prevent, { passive: false });
   ["gesturestart", "gesturechange", "gestureend", "dblclick"].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
@@ -5168,6 +5259,8 @@ function bindInput() {
   bindHold("d-fwd", "fwd"); bindHold("d-back", "back"); bindHold("d-sl", "sl"); bindHold("d-sr", "sr"); bindHold("d-tl", "tl"); bindHold("d-tr", "tr");
   bindHold("btn-atk", "atk"); bindTap("btn-wait", () => dispatch("wait")); bindTap("btn-potion", () => { if (mapOpen || animating) return; drinkPotion(); });
   bindTap("btn-inv", () => mode === "inv" ? closeInv() : openInv()); bindTap("btn-pause", () => { if (mode === "inv") closeInv(); else togglePause(); });
+  bindTap("btn-mode", () => toggleCombatMode());
+  syncCombatModeUi();
   $("btn-mute").addEventListener("click", e => { e.preventDefault(); setMuted(!SFX.muted); });
   if ($("btn-map")) $("btn-map").addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); if (mode === "play") toggleMap(); });
   if ($("btn-map-close")) $("btn-map-close").addEventListener("click", e => { e.preventDefault(); closeMap(); });
@@ -5329,6 +5422,10 @@ window.__AD64 = {
   wallpaper: () => { const it = currentGalleryItem(); return { item: it && it.id, isWallpaper: isWallpaperItem(it), phone: isPhoneWallpaper(it), bar: !!($("gallery-wp") && $("gallery-wp").classList.contains("show")), share: wallpaperShareAvailable(), steps: $("gallery-wp-steps") ? $("gallery-wp-steps").textContent : "", fullUrl: it ? galleryUrl(it, "f") : null, fallback: !!($("gallery-save-fallback") && $("gallery-save-fallback").classList.contains("show")) }; },
   wallpaperFile: () => { const it = currentGalleryItem(); return isWallpaperItem(it) ? wallpaperFile(it).then(f => createImageBitmap(f).then(b => ({ name: f.name, type: f.type, size: f.size, w: b.width, h: b.height }))) : Promise.resolve(null); },
   startNew, continueGame, dispatch, openInv, closeInv, readSave, saveGame: () => saveGame(floorNum),
+  combat: () => ({ mode: combatMode, bow: !!(typeof bowInSlot === "function" && bowInSlot()), ui: { modeBtn: ($("btn-mode") || {}).textContent || "", atk: ($("btn-atk") || {}).textContent || "", pressed: !!($("btn-mode") && $("btn-mode").classList.contains("bow-mode")) } }),
+  setCombatMode, toggleCombatMode, tryAttack,
+  giveBow() { if (!player) return null; const b = makeWeapon(2, "common", "bow"); b.name = "Short Bow"; player.equip.bow = b; if (typeof syncCombatModeUi === "function") syncCombatModeUi(); return b.name; },
+  face(dir) { if (!player) return; player.facing = ((dir % 4) + 4) % 4; snapCam(); },
   give(n) { for (let i = 0; i < (n || 8); i++) addToInv(rollLoot(depth() + 3, i % 3)); addToInv(makeKey(1)); addToInv(makeScroll("fireball")); addToInv(makeScroll("return")); },
   gotoFloor(f) {
     if (worldZone !== "dungeon" || !dungeonRun) startBossDungeon("morgana");
@@ -6566,7 +6663,7 @@ function talkButtonClearOfActions() {
   if (!b || !b.classList.contains("show")) return { shown: false, overlap: false, hits: [] };
   const talk = b.getBoundingClientRect();
   const hits = [];
-  ["btn-inv", "btn-atk", "btn-potion", "btn-wait", "btn-pause"].forEach((id) => {
+  ["btn-inv", "btn-atk", "btn-potion", "btn-wait", "btn-pause", "btn-mode"].forEach((id) => {
     const el = $(id); if (!el) return;
     const tu = $("touch-ui");
     if (tu && tu.classList.contains("hidden")) return;
@@ -8039,7 +8136,8 @@ function drawFairySprite(g, now, flying) {
         ".hero-face-btn.selected{border-color:#ffe080;box-shadow:0 0 0 1px #ffe080}",
         ".hero-face-btn img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:4px;display:block}",
         ".hero-name-label{display:block;text-align:left;margin:6px 0 4px;color:#c8d0e8}",
-        "#hero-name{width:100%;box-sizing:border-box;padding:8px 10px;font-size:16px;border-radius:6px;border:1px solid #4a3828;background:#120c18;color:#f4ead0}",
+        "#ov-hero-create{overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}",
+        "#hero-name{width:100%;box-sizing:border-box;padding:8px 10px;font-size:16px;border-radius:6px;border:1px solid #4a3828;background:#120c18;color:#f4ead0;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default;touch-action:manipulation}",
         "@media (max-height:700px){.hero-face-grid{gap:6px;margin:6px 0}#ov-hero-create .hero-create-panel{padding:12px}}",
         ".retire-confirm-grid{display:flex;gap:14px;align-items:flex-start}",
         ".retire-frame-wrap{position:relative;width:180px;height:180px;flex:0 0 180px}",
@@ -8253,7 +8351,7 @@ function ensureHeroCreateDom() {
       '<div class="sub">Pick a face and a name. Looks only — they don\'t change your strength.</div>' +
       '<div id="hero-face-grid" class="hero-face-grid" role="listbox" aria-label="Choose a face"></div>' +
       '<label class="hero-name-label" for="hero-name">Name</label>' +
-      '<input id="hero-name" type="text" maxlength="' + HERO_NAME_MAX + '" placeholder="Torchbearer" autocomplete="off" autocapitalize="words" spellcheck="false">' +
+      '<input id="hero-name" type="text" maxlength="' + HERO_NAME_MAX + '" placeholder="Torchbearer" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done" inputmode="text">' +
       '<div class="choices">' +
         '<button class="btn" id="b-hero-begin" type="button">Begin</button>' +
         '<button class="btn" id="b-hero-cancel" type="button">Cancel</button>' +
@@ -8263,9 +8361,12 @@ function ensureHeroCreateDom() {
   $("b-hero-begin").addEventListener("click", confirmHeroCreate);
   $("b-hero-cancel").addEventListener("click", cancelHeroCreate);
   $("hero-name").addEventListener("keydown", ev => {
+    ev.stopPropagation();
     if (ev.key === "Enter") { ev.preventDefault(); confirmHeroCreate(); }
     if (ev.key === "Escape") { ev.preventDefault(); cancelHeroCreate(); }
   });
+  $("hero-name").addEventListener("keyup", ev => { ev.stopPropagation(); });
+  $("hero-name").addEventListener("keypress", ev => { ev.stopPropagation(); });
 }
 
 /* ---- retired villagers spread around Dawnhollow ---- */
@@ -10138,6 +10239,7 @@ if (typeof window !== "undefined" && window.__AD64) {
 
   // J opens the Journal on Windows only (WASD_STRAFE marks the Windows build). Esc closes it everywhere.
   window.addEventListener("keydown", e => {
+    if (typeof typingInField === "function" && typingInField(e)) return;
     const code = e.code;
     if (journalOpen()) {
       if (code === "Escape" || (WASD_STRAFE && code === "KeyJ")) closeJournal();
@@ -10515,13 +10617,13 @@ if (typeof window !== "undefined" && window.__AD64) {
       if (fire("LB", s.LB, now, MOVE_REPEAT, MOVE_REPEAT)) dispatch("sl");
       if (fire("RB", s.RB, now, MOVE_REPEAT, MOVE_REPEAT)) dispatch("sr");
       if (fire("A", s.A, now, MOVE_REPEAT, MOVE_REPEAT)) dispatch("atk");
+      if (edge("B", s.B, now)) { if (typeof toggleCombatMode === "function") toggleCombatMode(); }
       if (edge("X", s.X, now)) dispatch("talk");
       if (edge("Y", s.Y, now)) { if (typeof openInv === "function") openInv(); }
       if (edge("RT", s.RT, now)) { if (!animating && !mapOpen) drinkPotion(); }
       if (edge("SELECT", s.SELECT, now)) toggleMap();
       if (edge("START", s.START, now)) togglePause();
       if (fire("LT", s.LT, now, MOVE_REPEAT, MOVE_REPEAT)) dispatch("wait");
-      edge("B", s.B, now);
       return;
     }
     const nav = (k, on) => fire(k, on, now, MENU_DELAY, MENU_REPEAT);
@@ -11547,7 +11649,7 @@ if (typeof window !== "undefined" && window.__AD64) {
   }
   const _drawHandV50 = drawHand;
   drawHand = function (g, W, H) {
-    const it = player && player.equip && player.equip.weapon;
+    const it = (typeof heldCombatItem === "function") ? heldCombatItem() : (player && player.equip && player.equip.weapon);
     const style = weaponGlowStyle(it);
     if (!style) { _drawHandV50(g, W, H); return; }
     const role = (it && it.hand && IMG[it.hand]) ? it.hand : "weapon_rusty_sword";
@@ -12124,12 +12226,12 @@ function howToControlsHTML(platform) {
   let items;
   if (platform === "pad") {
     const G = b => (typeof window.padGlyphHTML === "function" ? window.padGlyphHTML(b) : "[" + b + "]");
-    items = [[G("DPAD"), "move and turn"], [G("LB") + G("RB"), "strafe"], [G("A"), "attack"], [G("X"), "talk"], [G("Y"), "bag"], [G("RT"), "potion"], [G("LT"), "wait"], [G("SELECT"), "map"], [G("START"), "pause"]];
+    items = [[G("DPAD"), "move and turn"], [G("LB") + G("RB"), "strafe"], [G("A"), "attack"], [G("B"), "melee / bow"], [G("X"), "talk"], [G("Y"), "bag"], [G("RT"), "potion"], [G("LT"), "wait"], [G("SELECT"), "map"], [G("START"), "pause"]];
     return items.map(([k, v]) => "<span><span class='k'>" + k + "</span>" + v + "</span>").join("");
   }
   const t = obTokens(platform, true);
-  if (platform === "touch") items = [["▲\uFE0E▼\uFE0E", "move"], ["◀\uFE0E▶\uFE0E", "strafe"], ["↺↻", "turn"], ["ATTACK", "attack"], ["WAIT", "wait a turn"], ["POTION", "drink a potion"], ["BAG", "bag"], ["PAUSE", "pause"], ["TALK", "talk"], ["Tap minimap", "map"]];
-  else items = [[t.move, "move"], [platform === "windows" ? t.strafe : t.turn, platform === "windows" ? "strafe" : "turn"], [platform === "windows" ? t.turn : t.strafe, platform === "windows" ? "turn" : "strafe"], ["Space", "attack"], [t.wait, "wait"], [t.potion, "potion"], [t.bag, "bag"], [t.talk, "talk"], [t.map, "map"], [t.pause, "pause"], [KL("KeyH"), "how to play"]];
+  if (platform === "touch") items = [["▲\uFE0E▼\uFE0E", "move"], ["◀\uFE0E▶\uFE0E", "strafe"], ["↺↻", "turn"], ["ATTACK", "attack"], ["MELEE/BOW", "switch weapon"], ["WAIT", "wait a turn"], ["POTION", "drink a potion"], ["BAG", "bag"], ["PAUSE", "pause"], ["TALK", "talk"], ["Tap minimap", "map"]];
+  else items = [[t.move, "move"], [platform === "windows" ? t.strafe : t.turn, platform === "windows" ? "strafe" : "turn"], [platform === "windows" ? t.turn : t.strafe, platform === "windows" ? "turn" : "strafe"], ["Space", "attack"], [KL("KeyB"), "melee / bow"], [t.wait, "wait"], [t.potion, "potion"], [t.bag, "bag"], [t.talk, "talk"], [t.map, "map"], [t.pause, "pause"], [KL("KeyH"), "how to play"]];
   return items.map(([k, v]) => "<span><span class='k'>" + esc(k) + "</span>" + esc(v) + "</span>").join("");
 }
 function renderHowTo() {
@@ -12160,6 +12262,7 @@ function closeHowToV211() {
 
 /* ---- keyboard: intro / How to Play / H (capture phase, before the game's own keys) ---- */
 window.addEventListener("keydown", e => {
+  if (typeof typingInField === "function" && typingInField(e)) return;
   const code = e.code;
   if (INTRO.open) {
     if (code === "KeyM") return;
