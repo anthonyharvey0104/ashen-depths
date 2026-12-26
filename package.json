@@ -1,0 +1,11 @@
+{
+  "name": "ashen-depths",
+  "private": true,
+  "description": "Ashen Depths browser game",
+  "scripts": {
+    "test": "node tests/run.js"
+  },
+  "devDependencies": {
+    "playwright-core": "1.49.1"
+  }
+}
